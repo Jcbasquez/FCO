@@ -13,7 +13,7 @@ if !(A_Args.Length && A_Args[1] = "--selftest") {
 OnMessage(0x8123, (*) => (ShowPanel(), 0))         ; another start of FCO asks this one to show itself
 ; VERSION: MAJOR.MINOR.PATCH. PATCH = fixes only, MINOR = new features, MAJOR = big overhaul.
 ; This line is the only place the version lives (the installer and updater read it from here).
-FCO_VERSION := "1.6.0"
+FCO_VERSION := "1.7.0"
 FCO_REPO := "jcbasquez/FCO"                     ; GitHub repo that hosts the releases
 ; ============================================================================================
 ;  Forever Claude Overlay (FCO)  -  a Blizzard-style chat panel for talking to Claude in WoW.
@@ -164,8 +164,9 @@ bLib := g.AddText("BackgroundTrans Center 0x200", Chr(0xE8B9))
 bSnap := g.AddText("BackgroundTrans Center 0x200", Chr(0xE722) " " Chr(0xE724))
 bCopy := g.AddText("BackgroundTrans Center 0x200", Chr(0xE8C8))
 bQuick := g.AddText("BackgroundTrans Center 0x200", Chr(0xE945) " " Chr(0xE70D))
-BODY := [statusTxt, connTxt, profTxt, hist, inp, bSend, bCap, bFocus, bLib, bSnap, bCopy, bQuick]
-ROW := [bCap, bFocus, bLib, bSnap, bCopy, bQuick]
+bShow := g.AddText("BackgroundTrans Center 0x200", Chr(0xE707))
+BODY := [statusTxt, connTxt, profTxt, hist, inp, bSend, bCap, bFocus, bShow, bLib, bSnap, bCopy, bQuick]
+ROW := [bCap, bFocus, bShow, bLib, bSnap, bCopy, bQuick]
 
 Hint(bProf, "Profiles: switch character, auto-detect, links & notes"), Hint(bSet, "Settings"), Hint(bHelp, "How FCO works")
 bHelp.OnEvent("Click", (*) => ShowGuide()), connTxt.OnEvent("Click", (*) => StartClaude())
@@ -173,6 +174,7 @@ Hint(bHide, "Hide (Scroll Lock off)")
 Hint(bSend, "Send to Claude (Enter)"), Hint(bCap, "Capture: take a photo for the library")
 Hint(bFocus, "Highlighter: drag a box on your screen, Claude focuses there in your next message")
 Hint(bLib, "Photo library: your last 5 photos"), Hint(bSnap, "Snap + ask: take a photo and send it with your message")
+Hint(bShow, "Show me: Claude points on your screen at what it just talked about (takes a photo)")
 Hint(bCopy, "Copy Claude's macro (or the whole last reply)"), Hint(bQuick, "Quick actions: questions, guide links, volume mixes")
 bProf.OnEvent("Click", (*) => ProfileMenu())
 bSet.OnEvent("Click", (*) => OpenSettings())
@@ -186,7 +188,8 @@ bLib.OnEvent("Click", (*) => ToggleLibrary())
 bSnap.OnEvent("Click", (*) => SendChat(true))
 bCopy.OnEvent("Click", (*) => CopyReply())
 bQuick.OnEvent("Click", (*) => QuickMenu())
-for c in [bHelp, bProf, bSet, bLock, bHide, bSend, bCap, bFocus, bLib, bSnap, bCopy, bQuick]
+bShow.OnEvent("Click", (*) => ShowMe())
+for c in [bHelp, bProf, bSet, bLock, bHide, bSend, bCap, bFocus, bShow, bLib, bSnap, bCopy, bQuick]
     c.OnEvent("DoubleClick", (*) => 0)             ; a fast second click isn't lost as a double-click
 DllCall("uxtheme\SetWindowTheme", "Ptr", hist.Hwnd, "Str", "DarkMode_Explorer", "Ptr", 0)   ; dark scrollbar
 SetCue(inp, "Ask Claude…   [P1] photo · [V1] volume mix")
@@ -1363,7 +1366,7 @@ ApplyLook() {
     st.chat := {font: fnt, size: fs, color: fc, bg: fb}
     SendMessage 0x443, 0, Swap(fb), hist               ; EM_SETBKGNDCOLOR
     inp.SetFont("s" fs " norm c" fc, fnt), inp.Opt("Background" fb)
-    for c in [bSend, bCap, bFocus, bLib, bSnap, bCopy, bQuick]
+    for c in [bSend, bCap, bFocus, bShow, bLib, bSnap, bCopy, bQuick]
         c.SetFont("s" Round(12 * sc) " norm c" GOLD, ICONF)
     op := S["Opacity"] + 0
     st.opFull := Round(Min(op, 100) * 2.55), st.alpha := st.opFull
@@ -1431,7 +1434,7 @@ Layout() {
     st.frame := {W: W, H: H, tH: tH, boxes: boxes, buttons: buttons}, st.hov := 0
     st.btnIdx := Map()
     if buttons.Length
-        for i, c in [bSend, bCap, bFocus, bLib, bSnap, bCopy, bQuick]
+        for i, c in [bSend, bCap, bFocus, bShow, bLib, bSnap, bCopy, bQuick]
             st.btnIdx[c.Hwnd] := i
     bg.Value := "HBITMAP:" DrawFrame(W, H, tH, boxes, buttons, FrameT())
     bg.Move(0, 0, W, H)
@@ -2171,6 +2174,7 @@ BUTTONS (hover any icon to see its name)
   Paper plane: send your message
   Camera: take a photo of your screen into the library (the last 5 are kept)
   Highlighter: drag a box on your screen; your next message asks Claude to focus there
+  Pin: SHOW ME. Claude marks on your screen what it just talked about (takes a photo)
   Picture: photo library, to browse, attach, enlarge or delete photos
   Camera + plane: take a photo and send it with your message
   Copy: copy Claude's macro from the last answer, then paste it in WoW
@@ -2726,7 +2730,7 @@ TextWidth(txt, size, face, bold := false) {        ; pixel width of a text, to p
 ; screen at that spot. It's only a picture on top: click-through, nothing is sent to WoW.
 ShowMarks(&text) {
     ClearMarks()
-    n := 0, pos := 1
+    n := 0, pos := 1, drawn := []
     while RegExMatch(text, "i)\[mark\s+(\d+)\s*:\s*x=([\d.]+)%?\s+y=([\d.]+)%?\s+w=([\d.]+)%?\s+h=([\d.]+)%?\s*([^\]]*)\]", &m, pos) {
         pos := m.Pos + m.Len
         rc := [0, 0, A_ScreenWidth, A_ScreenHeight]
@@ -2735,15 +2739,44 @@ ShowMarks(&text) {
             if (r.Length = 4)
                 rc := [r[1] + 0, r[2] + 0, r[3] + 0, r[4] + 0]
         }
-        DrawMark(Round(rc[1] + rc[3] * m[2] / 100), Round(rc[2] + rc[4] * m[3] / 100)
-            , Max(14, Round(rc[3] * m[4] / 100)), Max(14, Round(rc[4] * m[5] / 100)), Trim(m[6]))
+        mk := [Round(rc[1] + rc[3] * m[2] / 100), Round(rc[2] + rc[4] * m[3] / 100)
+            , Max(14, Round(rc[3] * m[4] / 100)), Max(14, Round(rc[4] * m[5] / 100)), Trim(m[6])]
+        DrawMark(mk*), drawn.Push(mk)
         n++
     }
     if !n
         return
+    st.lastMarks := drawn                          ; "Show Claude's last marks again" redraws these
     text := Trim(RegExReplace(text, "i)[ \t]*\[mark\s+\d+\s*:[^\]]*\]"), " `n")
     text .= "`n(Marked " n " spot" (n > 1 ? "s" : "") " on your screen. They go away after " S["MarkTime"] " seconds; change marks in Settings > Marks.)"
     SetTimer EndMarks, -(S["MarkTime"] * 1000)
+}
+
+; SHOW ME button: a fresh photo of the screen goes to Claude, asking it to point at what its last answer
+; talked about. Claude answers with [mark ...] tags, which FCO draws over the screen as usual.
+ShowMe() {
+    if Limited()
+        return Tip("Claude is out of usage until " FormatTime(st.limitUntil, "h:mm tt") ".")
+    if (st.lastReply = "")
+        return Tip("Ask Claude something first. SHOW ME points at what Claude just talked about.")
+    ClearMarks()
+    if st.typing                                   ; give the screen back before the picture
+        st.typing := false, g.Opt("+E0x08000000"), BackToGame()
+    num := Capture()
+    if !num
+        return
+    ToInbox("[SHOW ME] Point at what your last answer talked about on this screenshot. [photo " num "] {photo " num " = " PhotoPath(num) "}"
+        , "📍 Show me where (photo #" num ")")
+}
+
+ReshowMarks() {
+    if !(st.HasOwnProp("lastMarks") && st.lastMarks.Length)
+        return Tip("No marks from Claude yet. Press SHOW ME (pin icon).")
+    ClearMarks()
+    for mk in st.lastMarks
+        DrawMark(mk*)
+    SetTimer EndMarks, -(S["MarkTime"] * 1000)
+    Tip("Claude's last marks are back (only right if your screen still looks the same).")
 }
 
 ; A mark is a see-through window drawn with real transparency: soft glow, lines, label.
@@ -2955,6 +2988,7 @@ RightMenu(wParam, lParam, msg, hwnd) {
     m.Add()
     m.Add("Reset position", (*) => ResetPos())
     m.Add("Clear chat", (*) => ClearHistory())
+    m.Add("Show Claude's last marks again", (*) => ReshowMarks())
     m.Add("Clear screen marks", (*) => ClearMarks())
     m.Add("Check for updates (version " FCO_VERSION ")", (*) => CheckUpdate(true))
     m.Add("Uninstall FCO…", (*) => UninstallFCO())

@@ -4,6 +4,14 @@ Version numbers: MAJOR.MINOR.PATCH
   MINOR (1.1.x -> 1.2.0) = new features
   MAJOR (1.x.x -> 2.0.0) = big overhaul
 
+1.7.0  (December 9, 2026)
+  - New SHOW ME button (pin icon, next to the highlighter): one press
+    takes a fresh photo and asks Claude to point at what it just talked
+    about (a talent, a button, an item). Claude draws its glowing mark
+    over your screen right there. Nothing is sent to WoW.
+  - Right-click FCO > "Show Claude's last marks again" brings back
+    Claude's last marks for free (no new question).
+
 1.6.0  (December 9, 2026)
   - Volume mixes (Settings > Volume): save up to 5 setups of the
     Windows volume mixer (main volume + every app) and give each a
