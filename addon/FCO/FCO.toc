@@ -1,0 +1,8 @@
+## Interface: 16001, 11508, 11509
+## Title: |cffffd100FCO|r - Forever Claude Overlay
+## Notes: Talks to the Forever Claude Overlay. /fco message = ask Claude, /fco detect = send your character, /fco chat = organize chat tabs.
+## Author: FCO
+## Version: 1.0.0
+## SavedVariables: FCODB
+
+FCO.lua

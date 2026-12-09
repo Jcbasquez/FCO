@@ -1,0 +1,12 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(powershell -NoProfile -ExecutionPolicy Bypass -File wait-next.ps1)",
+      "PowerShell(powershell -NoProfile -ExecutionPolicy Bypass -File wait-next.ps1)",
+      "Read(./**)",
+      "Edit(./reply.txt)",
+      "Edit(./status.txt)",
+      "Read(~/AppData/Local/Temp/FCO-captures/**)"
+    ]
+  }
+}

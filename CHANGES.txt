@@ -1,0 +1,27 @@
+FOREVER CLAUDE OVERLAY - CHANGES
+Version numbers: MAJOR.MINOR.PATCH
+  PATCH (1.1.0 -> 1.1.1) = fixes only
+  MINOR (1.1.x -> 1.2.0) = new features
+  MAJOR (1.x.x -> 2.0.0) = big overhaul
+
+1.1.0  (December 8, 2026)
+  - Icons instead of text buttons, with a hint when you hover them
+  - Photo library shows one big photo at a time: arrows, (1/5) counter,
+    attach, enlarge, delete (asks first)
+  - "Universal Terminal Content Window Mode": easy-reading chat text in
+    every theme (on by default)
+  - Choose any font on your PC, text size and colors
+  - Custom theme: copy your theme and change every color and the title font
+  - Panel width and photo library size settings
+  - Chat redesign: colored names, timestamps, spacing, macro blocks in a
+    code font, clickable links
+  - Panel fades back while you play, full strength on mouse-over
+  - "Start Claude" button when Claude isn't running, ? guide icon,
+    first-launch walkthrough
+  - Pick a show / hide key (for keyboards without Scroll Lock)
+  - Update check on start (free, from GitHub); right-click > Check for updates
+  - Installer: offers to install Claude Code, opens the README when done
+
+1.0.0  (December 8, 2026)
+  - First release: overlay, 5-photo library, profiles, WoW addon
+    (/fco, /fco detect, /fco chat), installer and uninstaller

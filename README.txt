@@ -1,0 +1,186 @@
+====================================================================
+  FOREVER CLAUDE OVERLAY (FCO)
+  Version 1.1.0   |   Created by JB on December 8, 2026
+====================================================================
+
+FCO is a chat window that sits on top of World of Warcraft (made for
+WoW: Forever). Ask Claude anything while you play: builds, macros,
+quests, gear, "what is on my screen?". It answers in the window,
+without alt-tabbing out of the game.
+
+
+--------------------------------------------------------------------
+  QUICK SETUP (5 minutes)
+--------------------------------------------------------------------
+
+1. START FCO
+   Use the "Forever Claude Overlay" shortcut (desktop or Start menu).
+   Press SCROLL LOCK to show or hide it. No Scroll Lock key on your
+   keyboard? Open Settings (gear icon) > General > Show / hide key.
+
+2. START CLAUDE
+   FCO is the window you type in. Claude Code is the part that
+   answers. It runs in its own window on your PC.
+   - Top right of FCO says "Start Claude"? Click it.
+   - The first time, Claude asks if you trust the FCO folder: Yes.
+   - Not signed in yet? Follow Claude's sign-in steps once.
+   - Keep the Claude window open while you play (minimized is fine).
+   When FCO shows a green "Claude listening", you are ready.
+
+3. LOAD THE ADDON IN WOW
+   The installer put the FCO addon in your WoW AddOns folder.
+   In game type:  /reload
+   (At the character screen, make sure "FCO" is ticked under AddOns.)
+
+4. ADD YOUR CHARACTER
+   In WoW type:  /fco detect
+   A small window opens with your character's info highlighted.
+   Press Ctrl+C. FCO takes it from there and makes a profile.
+   Now Claude knows your class, level, gear, talents and stats.
+
+5. ASK SOMETHING
+   Show FCO, type a question, press Enter. That's it.
+
+
+--------------------------------------------------------------------
+  THE BUTTONS  (hover any icon in FCO to see its name)
+--------------------------------------------------------------------
+
+  Paper plane ....... Send your message (or press Enter)
+  Camera ............ Take a photo of your screen into the library
+  Picture ........... Photo library: see your last 5 photos
+  Camera + plane .... Take a photo AND send it with your message
+  Copy sheets ....... Copy the macro from Claude's last answer,
+                      then paste it into WoW's macro window
+  Lightning ......... Ready-made questions (edit them in Settings)
+
+  Title bar:  ?  guide  |  person  profiles  |  gear  settings  |
+              minimize  |  taller chat  |  X  hide
+
+
+--------------------------------------------------------------------
+  PHOTO LIBRARY
+--------------------------------------------------------------------
+
+  - FCO keeps your last 5 photos, numbered #1, #2, #3...
+    A 6th photo replaces the oldest.
+  - The library shows one big photo at a time. Use the arrows,
+    the counter shows where you are, like (2/5).
+  - Paperclip = attach that photo to your message.
+    Expand arrows = see it almost full screen.
+    Trash bin = delete it (FCO asks first).
+  - You can also type  [photo 3]  in a message to attach photo #3.
+  - Photos are temporary. They are deleted when you exit FCO
+    (right-click FCO > Exit). Hiding FCO keeps them.
+
+
+--------------------------------------------------------------------
+  PROFILES  (person icon)
+--------------------------------------------------------------------
+
+  One profile per character. Each one holds:
+  - Character data from /fco detect (gear, talents, stats...)
+  - Links: paste guide pages (talent builds, rotations). Claude
+    follows them when they help answer you.
+  - Notes: anything Claude should always know ("I play PvP",
+    "I'm saving gold for my mount").
+  Claude reads your active profile with every message.
+  Switch, update, create, rename or delete profiles from the menu.
+
+
+--------------------------------------------------------------------
+  IN-GAME COMMANDS  (FCO addon)
+--------------------------------------------------------------------
+
+  /fco your question ... Ask Claude from WoW chat
+  /fco detect .......... Send your character to your profile
+  /fco chat ............ Sort your chat into tabs: General
+                         (everything but Trade), Combat Log,
+                         Channels (/1 /2 /3), Local, Party,
+                         Whispers, Loot (loot, money, skills, XP
+                         plus local and party). Asks first.
+  /fco help ............ List the commands
+  (/claude works the same as /fco)
+
+  WoW addons can't send data out of the game by themselves, so the
+  addon shows a small window with the text highlighted. Press
+  Ctrl+C: the window closes and FCO picks it up.
+
+
+--------------------------------------------------------------------
+  SETTINGS  (gear icon)
+--------------------------------------------------------------------
+
+  General ..... Show / hide key, open behavior, only show over WoW
+  Look ........ Theme (Horde, Alliance, Neutral, Arcane, Custom),
+                size, panel width, photo library size, opacity
+  Text ........ "Universal Terminal Content Window Mode" (ON by
+                default): easy-to-read text whatever theme you
+                pick. Choose any font on your PC, size and colors.
+  Theme ....... CUSTOMIZE CURRENT THEME makes an editable copy of
+                your theme: change every color and the title font.
+  Capture ..... Whole screen or WoW window only, hide FCO in photos
+  Chat ........ Timestamps, history length, quick questions
+  Profile ..... Links and notes of your active profile
+  Ask Claude .. Ask Claude to add a feature to FCO itself
+
+
+--------------------------------------------------------------------
+  GOOD TO KNOW
+--------------------------------------------------------------------
+
+  - Requirements: Windows 10 or 11, AutoHotkey v2 (the installer
+    gets it for you), Claude Code with a Claude Pro or Max plan
+    (or an API key), and WoW: Forever for the addon.
+  - Cost: each message uses your normal Claude usage. While it
+    waits for you, Claude uses nothing.
+  - Privacy: everything stays on your PC. Photos and messages only
+    go to Claude when you send them.
+  - The text says "Claude is thinking..." for a long time? Look
+    at the Claude window: it may be asking you to approve
+    something.
+  - Install folder (default): %LOCALAPPDATA%\Programs\FCO
+    Your profiles, settings and chat history live there.
+  - Mac / Linux: not supported yet (FCO needs AutoHotkey, which is
+    Windows only). The addon itself works on any system.
+
+
+--------------------------------------------------------------------
+  TROUBLESHOOTING
+--------------------------------------------------------------------
+
+  FCO doesn't show up ....... Press Scroll Lock (or your chosen
+                              key). Or right-click the tray icon.
+  "Start Claude" does nothing  Claude Code isn't installed. Get it
+                              at https://claude.com/claude-code
+  /fco does nothing in WoW .. /reload, and check the FCO addon is
+                              ticked at the character screen.
+  Ctrl+C did nothing ........ Make sure FCO is running before you
+                              press Ctrl+C.
+  Wrong character in profile  Person icon > Auto-detect & update.
+
+
+--------------------------------------------------------------------
+  UPDATES
+--------------------------------------------------------------------
+
+  When FCO starts it checks for a newer version (free, from GitHub)
+  and asks before updating. Your settings, profiles and chat are kept.
+  Check by hand: right-click FCO > Check for updates.
+  Turn it off: Settings > General. What changed: CHANGES.txt.
+  Version numbers: 1.1.0 -> 1.1.1 = fixes, 1.2.0 = new features,
+  2.0.0 = big overhaul.
+
+
+--------------------------------------------------------------------
+  UNINSTALL
+--------------------------------------------------------------------
+
+  Windows Settings > Apps > Forever Claude Overlay > Uninstall.
+  It asks whether to keep your profiles and chat history.
+
+
+====================================================================
+  Forever Claude Overlay 1.1.0, created by JB on December 8, 2026.
+  Not made by or affiliated with Blizzard Entertainment or Anthropic.
+====================================================================
