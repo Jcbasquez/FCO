@@ -1,6 +1,6 @@
 ====================================================================
   FOREVER CLAUDE OVERLAY (FCO)
-  Version 1.3.0   |   Created by JB on December 8, 2026
+  Version 1.3.1   |   Created by JB on December 8, 2026
 ====================================================================
 
 FCO is a chat window that sits on top of World of Warcraft (made for

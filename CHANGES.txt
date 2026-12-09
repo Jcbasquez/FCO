@@ -4,6 +4,13 @@ Version numbers: MAJOR.MINOR.PATCH
   MINOR (1.1.x -> 1.2.0) = new features
   MAJOR (1.x.x -> 2.0.0) = big overhaul
 
+1.3.1  (December 8, 2026)
+  - Photo library order: #1 is the oldest, the newest has the highest
+    number, and the counter matches the photo number ((2/5) = photo #2).
+    The library opens on the newest photo.
+  - /fco detect reads item levels and quality straight from your
+    equipped gear (they showed "?" before).
+
 1.3.0  (December 8, 2026)
   - Status banner: Claude's one-line summary now sits in its own
     colored banner at the top, easy to spot.

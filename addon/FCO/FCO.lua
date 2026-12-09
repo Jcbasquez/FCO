@@ -102,6 +102,13 @@ local function BuildReport()
       if link then
         local _, _, q, ilvl = try(GetItemInfo, link)
         q = q or try(GetInventoryItemQuality, "player", s)
+        if ItemLocation and C_Item and C_Item.GetCurrentItemLevel then   -- reads the equipped item directly, no item cache needed
+          local loc = try(ItemLocation.CreateFromEquipmentSlot, ItemLocation, s)
+          if loc then
+            ilvl = ilvl or try(C_Item.GetCurrentItemLevel, loc)
+            q = q or (C_Item.GetItemQuality and try(C_Item.GetItemQuality, loc))
+          end
+        end
         local d = try(GetDetailedItemLevelInfo, link)
         local istr = link:match("item:([%-%d:]+)") or "?"
         istr = istr:gsub(":+$", "")

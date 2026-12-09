@@ -2,7 +2,7 @@
 #SingleInstance Force
 ; VERSION: MAJOR.MINOR.PATCH. PATCH = fixes only, MINOR = new features, MAJOR = big overhaul.
 ; This line is the only place the version lives (the installer and updater read it from here).
-FCO_VERSION := "1.3.0"
+FCO_VERSION := "1.3.1"
 FCO_REPO := "jcbasquez/FCO"                     ; GitHub repo that hosts the releases
 ; ============================================================================================
 ;  Forever Claude Overlay (FCO)  -  a Blizzard-style chat panel for talking to Claude in WoW.
@@ -410,7 +410,7 @@ Capture() {
             st.lib.Hide()
     }
     Sleep 150
-    num := st.photoNum + 1
+    num := st.photos.Length + 1
     area := S["CaptureArea"] = "WoW window" ? " -WoW" : ""
     RunWait 'powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' DIR '\Capture.ps1" "' PhotoPath(num) '"' area,, "Hide"
     if st.shown
@@ -422,13 +422,13 @@ Capture() {
             st.lib.Show("NoActivate")
         return 0
     }
-    st.photoNum := num
     st.photos.Push(num)
     while (st.photos.Length > 5) {                 ; keep the last 5: the oldest goes
         n0 := st.photos.RemoveAt(1)
         try FileDelete PhotoPath(n0)
         try FileDelete PhotoPath(n0) ".rect"
     }
+    num := Renumber()
     Tip("Photo #" num " saved to the library.")
     if st.lib {
         CloseLibrary()
@@ -484,7 +484,7 @@ OpenLibrary() {
     buttons := [[pad, y, 44, bh], [pad + 146, y, 44, bh], [W - pad - 44, y, 44, bh], [W - pad - 96, y, 44, bh], [W - pad - 164, y, 44, bh]]
     lbg.Value := "HBITMAP:" DrawFrame(W, H, tH, [[pad, tH + 10, iw, ih]], buttons, FrameT())
     lbg.Move(0, 0, W, H)
-    st.libW := iw - 2, st.libH := ih - 2, st.libIdx := 1
+    st.libW := iw - 2, st.libH := ih - 2, st.libIdx := st.photos.Length   ; opens on the newest
     st.lib := lg, st.libBg := lbg
     LibShow()
     g.GetPos(&px, &py)
@@ -496,11 +496,13 @@ DeletePhoto(num) {
     if (MsgBox("Are you sure you want to delete photo #" num "?", "FCO Library", "YesNo Icon? 0x40000") != "Yes")
         return
     try FileDelete PhotoPath(num)
+    try FileDelete PhotoPath(num) ".rect"
     for i, n in st.photos
         if (n = num) {
             st.photos.RemoveAt(i)
             break
         }
+    Renumber()
     keep := st.libIdx
     CloseLibrary()
     if !st.photos.Length
@@ -511,7 +513,19 @@ DeletePhoto(num) {
     Tip("Photo #" num " deleted.")
 }
 
-CurPhoto() => st.photos[st.photos.Length - st.libIdx + 1]      ; position 1 = newest
+CurPhoto() => st.photos[st.libIdx]                ; photo #1 = oldest, so (2/5) is photo #2
+
+; Photos are always #1..#N, oldest first, no gaps: files are renamed down after a delete or when the oldest drops off.
+Renumber() {
+    for i, n in st.photos
+        if (n != i) {
+            try FileMove PhotoPath(n), PhotoPath(i), true
+            try FileMove PhotoPath(n) ".rect", PhotoPath(i) ".rect", true
+            st.photos[i] := i
+        }
+    st.photoNum := st.photos.Length
+    return st.photoNum
+}
 
 LibShow() {
     n := CurPhoto()
@@ -2088,7 +2102,7 @@ RecoverLibrary() {
     }
     for n in nums
         st.photos.Push(n + 0)
-    st.photoNum := st.photos[st.photos.Length]
+    Renumber()
     SetTimer () => AddHist("Note", "FCO didn't close normally last time, so your " st.photos.Length " photo(s) were recovered. They're in the library."), -2500
 }
 SettingsTyping() {
