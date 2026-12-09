@@ -4,6 +4,18 @@ Version numbers: MAJOR.MINOR.PATCH
   MINOR (1.1.x -> 1.2.0) = new features
   MAJOR (1.x.x -> 2.0.0) = big overhaul
 
+1.8.0  (December 9, 2026)
+  - SHOW ME is now instant: no waiting for Claude. When Claude's
+    answer is about something on your screen, it quietly saves where
+    that thing is. The pin button draws it right away; press it again
+    to hide it. If an answer saved nothing, the button asks Claude
+    with a fresh photo instead (like 1.7.0).
+  - For that, FCO takes a quiet screen photo with each message
+    (screen.png in the FCO folder, replaced every time, FCO itself is
+    left out of it, no flicker). Claude only opens it when its answer
+    is about something on screen. Turn it off in Settings > Capture.
+  - Right-click FCO > "Ask Claude to point at it (new photo)".
+
 1.7.0  (December 9, 2026)
   - New SHOW ME button (pin icon, next to the highlighter): one press
     takes a fresh photo and asks Claude to point at what it just talked

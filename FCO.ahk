@@ -13,7 +13,7 @@ if !(A_Args.Length && A_Args[1] = "--selftest") {
 OnMessage(0x8123, (*) => (ShowPanel(), 0))         ; another start of FCO asks this one to show itself
 ; VERSION: MAJOR.MINOR.PATCH. PATCH = fixes only, MINOR = new features, MAJOR = big overhaul.
 ; This line is the only place the version lives (the installer and updater read it from here).
-FCO_VERSION := "1.7.0"
+FCO_VERSION := "1.8.0"
 FCO_REPO := "jcbasquez/FCO"                     ; GitHub repo that hosts the releases
 ; ============================================================================================
 ;  Forever Claude Overlay (FCO)  -  a Blizzard-style chat panel for talking to Claude in WoW.
@@ -59,7 +59,7 @@ DEF := Map(
     "CTrim", "E8C25A", "CGold", "FFD100", "CText", "EADFC4", "CInset", "0B0907", "CFont", "Friz Quadrata TT",
     "CaptureArea", "Full screen", "HideOnCapture", 1, "AutoAttach", 0,
     "Timestamps", 1, "KeepLines", 300, "Profile", "", "FirstRunDone", 0,
-    "NoBrackets", 0, "AutoCallSwitch", 0, "CallMix", "V2", "NoCallMix", "V1", "AutoClaude", 0)
+    "NoBrackets", 0, "SpotShots", 1, "AutoCallSwitch", 0, "CallMix", "V2", "NoCallMix", "V1", "AutoClaude", 0)
 CHOICES := Map(
     "Theme", ["Horde", "Alliance", "Neutral", "Arcane", "Custom"],
     "Opacity", [60, 70, 80, 90, 95, 100],
@@ -174,7 +174,7 @@ Hint(bHide, "Hide (Scroll Lock off)")
 Hint(bSend, "Send to Claude (Enter)"), Hint(bCap, "Capture: take a photo for the library")
 Hint(bFocus, "Highlighter: drag a box on your screen, Claude focuses there in your next message")
 Hint(bLib, "Photo library: your last 5 photos"), Hint(bSnap, "Snap + ask: take a photo and send it with your message")
-Hint(bShow, "Show me: Claude points on your screen at what it just talked about (takes a photo)")
+Hint(bShow, "Show me: instantly marks on your screen what Claude just talked about (click again to hide)")
 Hint(bCopy, "Copy Claude's macro (or the whole last reply)"), Hint(bQuick, "Quick actions: questions, guide links, volume mixes")
 bProf.OnEvent("Click", (*) => ProfileMenu())
 bSet.OnEvent("Click", (*) => OpenSettings())
@@ -409,10 +409,32 @@ SendChat(withShot := false) {
         full .= " {focus: the player highlighted an area = " DIR "\focus.png, box " Trim(FileRead(DIR "\focus.txt"), " `t`r`n") " (percent of that image)}"
         st.focusNext := false
     }
+    StopTyping()                                   ; the game gets the keyboard back right away
+    if (S["SpotShots"] && !InStr(full, "{photo ") && !InStr(full, "{focus:") && (img := QuietShot()))
+        full .= " {screen = " img " (quiet photo of the screen right now; open it only if your answer is about something on screen, to add a [spot])}"
     ToInbox(full, text)
-    StopTyping()
     if S["HideAfterSend"] && S["FollowScrollLock"]
         SetScrollLockState "Off"
+}
+
+; A quiet photo of the screen with each message, so Claude can always save a hidden [spot] for the
+; SHOW ME button. FCO's own windows are left out of the picture (no hiding, no flicker). It stays on
+; this PC; Claude only opens it when its answer is about something on screen.
+QuietShot() {
+    img := DIR "\screen.png"
+    try FileDelete img
+    wins := [g.Hwnd]
+    if st.lib
+        wins.Push(st.lib.Hwnd)
+    if st.settings
+        wins.Push(st.settings.Hwnd)
+    for h in wins
+        DllCall("SetWindowDisplayAffinity", "Ptr", h, "UInt", 0x11)    ; WDA_EXCLUDEFROMCAPTURE
+    area := S["CaptureArea"] = "WoW window" ? " -WoW" : ""
+    try RunWait 'powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' DIR '\Capture.ps1" "' img '"' area,, "Hide"
+    for h in wins
+        DllCall("SetWindowDisplayAffinity", "Ptr", h, "UInt", 0)
+    return FileExist(img) ? img : ""
 }
 
 ; "[P3]" (or the old "[photo 3]") in a message gets the exact file attached for Claude, so it never
@@ -1672,6 +1694,7 @@ Diamond(gr, cx, cy, r, col) {
 SETTING_PAGES := ["General", "Look", "Text", "Theme", "Marks", "Capture", "Chat", "Profile", "Volume", "Claude", "Ask Claude"]
 LABELS := Map(
     "NoBrackets", "Commands without brackets (P2, V1, Game Mix)",
+    "SpotShots", "Quiet screen photo with each message (instant SHOW ME)",
     "AutoCallSwitch", "Auto-switch when a voice call starts / ends",
     "CallMix", "In a call, use", "NoCallMix", "After the call, use",
     "AutoClaude", "Start Claude in the background with FCO",
@@ -1801,7 +1824,8 @@ OpenSettings(page := "General") {
     y := cy
     AddCycle(sg, "Capture", "CaptureArea", cx, y), y += 34
     AddToggle(sg, "Capture", "HideOnCapture", cx, y), y += 30
-    AddToggle(sg, "Capture", "AutoAttach", cx, y), y += 40
+    AddToggle(sg, "Capture", "AutoAttach", cx, y), y += 30
+    AddToggle(sg, "Capture", "SpotShots", cx, y), y += 40
     AddBtn(sg, "Capture", "OPEN PHOTO LIBRARY", cx, y, 200, (*) => (CloseSettings(), OpenLibrary()))
     y += 40
     Note("Capture", cx, y, 370, 70, "CAPTURE adds a numbered photo (shown top right). The library keeps your last 5; the oldest goes when you take a new one. All photos are deleted when FCO exits. Type [P3] in a message, or click a photo in the library, and Claude gets exactly that picture.")
@@ -2174,7 +2198,7 @@ BUTTONS (hover any icon to see its name)
   Paper plane: send your message
   Camera: take a photo of your screen into the library (the last 5 are kept)
   Highlighter: drag a box on your screen; your next message asks Claude to focus there
-  Pin: SHOW ME. Claude marks on your screen what it just talked about (takes a photo)
+  Pin: SHOW ME. Instantly marks on your screen what Claude just talked about
   Picture: photo library, to browse, attach, enlarge or delete photos
   Camera + plane: take a photo and send it with your message
   Copy: copy Claude's macro from the last answer, then paste it in WoW
@@ -2728,33 +2752,48 @@ TextWidth(txt, size, face, bold := false) {        ; pixel width of a text, to p
 ; Claude can point at something in a photo:  [mark 3: x=41.5 y=62 w=4 h=6 Buy this ring]
 ; (percent of photo 3: top-left corner and size). FCO draws a glowing box with the label over your
 ; screen at that spot. It's only a picture on top: click-through, nothing is sent to WoW.
+; [spot screen: ...] / [spot 3: ...] is the same, but hidden: FCO only saves it for the SHOW ME button.
 ShowMarks(&text) {
     ClearMarks()
-    n := 0, pos := 1, drawn := []
-    while RegExMatch(text, "i)\[mark\s+(\d+)\s*:\s*x=([\d.]+)%?\s+y=([\d.]+)%?\s+w=([\d.]+)%?\s+h=([\d.]+)%?\s*([^\]]*)\]", &m, pos) {
+    st.lastMarks := []                             ; SHOW ME always means "Claude's LATEST answer"
+    n := 0, pos := 1
+    while RegExMatch(text, "i)\[(mark|spot)\s+(\d+|screen)\s*:\s*x=([\d.]+)%?\s+y=([\d.]+)%?\s+w=([\d.]+)%?\s+h=([\d.]+)%?\s*([^\]]*)\]", &m, pos) {
         pos := m.Pos + m.Len
         rc := [0, 0, A_ScreenWidth, A_ScreenHeight]
         try {
-            r := StrSplit(Trim(FileRead(PhotoPath(m[1]) ".rect"), " `r`n"), " ")
+            r := StrSplit(Trim(FileRead((m[2] = "screen" ? DIR "\screen.png" : PhotoPath(m[2])) ".rect"), " `r`n"), " ")
             if (r.Length = 4)
                 rc := [r[1] + 0, r[2] + 0, r[3] + 0, r[4] + 0]
         }
-        mk := [Round(rc[1] + rc[3] * m[2] / 100), Round(rc[2] + rc[4] * m[3] / 100)
-            , Max(14, Round(rc[3] * m[4] / 100)), Max(14, Round(rc[4] * m[5] / 100)), Trim(m[6])]
-        DrawMark(mk*), drawn.Push(mk)
-        n++
+        mk := [Round(rc[1] + rc[3] * m[3] / 100), Round(rc[2] + rc[4] * m[4] / 100)
+            , Max(14, Round(rc[3] * m[5] / 100)), Max(14, Round(rc[4] * m[6] / 100)), Trim(m[7])]
+        st.lastMarks.Push(mk)
+        if (m[1] = "mark")
+            DrawMark(mk*), n++
     }
+    text := Trim(RegExReplace(text, "i)[ \t]*\[(?:mark|spot)\s+(?:\d+|screen)\s*:[^\]]*\]"), " `n")
     if !n
         return
-    st.lastMarks := drawn                          ; "Show Claude's last marks again" redraws these
-    text := Trim(RegExReplace(text, "i)[ \t]*\[mark\s+\d+\s*:[^\]]*\]"), " `n")
     text .= "`n(Marked " n " spot" (n > 1 ? "s" : "") " on your screen. They go away after " S["MarkTime"] " seconds; change marks in Settings > Marks.)"
     SetTimer EndMarks, -(S["MarkTime"] * 1000)
 }
 
-; SHOW ME button: a fresh photo of the screen goes to Claude, asking it to point at what its last answer
-; talked about. Claude answers with [mark ...] tags, which FCO draws over the screen as usual.
+; SHOW ME button: instantly draws the spot(s) Claude saved with its latest answer (no waiting on Claude).
+; Press again to hide them. If that answer saved no spot, FCO asks Claude with a fresh photo instead.
 ShowMe() {
+    if st.marks.Length                             ; marks on screen: the button hides them
+        return ClearMarks()
+    if (st.HasOwnProp("lastMarks") && st.lastMarks.Length) {
+        for mk in st.lastMarks
+            DrawMark(mk*)
+        SetTimer EndMarks, -(S["MarkTime"] * 1000)
+        return
+    }
+    AskShowMe(true)
+}
+
+; Asks Claude to point at what it talked about, using a fresh photo (takes a few seconds).
+AskShowMe(fallback := false) {
     if Limited()
         return Tip("Claude is out of usage until " FormatTime(st.limitUntil, "h:mm tt") ".")
     if (st.lastReply = "")
@@ -2765,18 +2804,10 @@ ShowMe() {
     num := Capture()
     if !num
         return
+    if fallback
+        Tip("Claude didn't save a spot with that answer, so it's looking now (a few seconds).")
     ToInbox("[SHOW ME] Point at what your last answer talked about on this screenshot. [photo " num "] {photo " num " = " PhotoPath(num) "}"
         , "📍 Show me where (photo #" num ")")
-}
-
-ReshowMarks() {
-    if !(st.HasOwnProp("lastMarks") && st.lastMarks.Length)
-        return Tip("No marks from Claude yet. Press SHOW ME (pin icon).")
-    ClearMarks()
-    for mk in st.lastMarks
-        DrawMark(mk*)
-    SetTimer EndMarks, -(S["MarkTime"] * 1000)
-    Tip("Claude's last marks are back (only right if your screen still looks the same).")
 }
 
 ; A mark is a see-through window drawn with real transparency: soft glow, lines, label.
@@ -2988,7 +3019,7 @@ RightMenu(wParam, lParam, msg, hwnd) {
     m.Add()
     m.Add("Reset position", (*) => ResetPos())
     m.Add("Clear chat", (*) => ClearHistory())
-    m.Add("Show Claude's last marks again", (*) => ReshowMarks())
+    m.Add("Ask Claude to point at it (new photo)", (*) => AskShowMe())
     m.Add("Clear screen marks", (*) => ClearMarks())
     m.Add("Check for updates (version " FCO_VERSION ")", (*) => CheckUpdate(true))
     m.Add("Uninstall FCO…", (*) => UninstallFCO())
