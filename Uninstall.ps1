@@ -10,7 +10,7 @@ $dir = $PSScriptRoot
 $info = $null; try { $info = Get-Content (Join-Path $dir 'install.json') -Raw | ConvertFrom-Json } catch {}
 
 # What FCO puts in its folder. Program files always go; "your data" goes unless you keep it.
-$progFiles = 'FCO.ahk', 'FCO.exe', 'Capture.ps1', 'wait-next.ps1', 'ClaudeHelper.ps1', 'SetupClaude.ps1', 'CLAUDE.md', 'README.txt', 'CHANGES.txt',
+$progFiles = 'FCO.ahk', 'FCO.exe', 'Capture.ps1', 'wait-next.ps1', 'ClaudeHelper.ps1', 'SetupClaude.ps1', 'AdminSetup.ps1', 'CLAUDE.md', 'README.txt', 'CHANGES.txt',
     'Update.ps1', 'Install.ps1', 'Install.cmd', 'Uninstall.cmd', 'install.json', 'errors.log', 'focus.png',
     'focus.png.rect', 'focus.txt', 'screen.png', 'screen.png.rect', 'status.txt', 'reply.txt', 'inbox.txt', 'listening.flag', '.claude', 'helper.pid', 'helper.log', 'autoclaude.setup', '.seen-inbox', '.seen-shots'
 $userData = 'profiles', 'history.txt', 'settings.ini', 'position.ini', 'quick-prompts.txt', 'game-notes.md', 'mixes.ini'
@@ -56,6 +56,12 @@ Get-CimInstance Win32_Process | Where-Object {
         $_.CommandLine -like "*$dir\FCO.ahk*" -or $_.CommandLine -like "*$dir\wait-next.ps1*" -or $_.CommandLine -like "*$dir\ClaudeHelper.ps1*")
 } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
 Start-Sleep -Milliseconds 600
+
+# ------------------------------------------------------------------ 1b. "always start as administrator" task
+schtasks.exe /delete /tn "FCO Admin" /f 2>$null | Out-Null
+if (-not $Quiet -and (schtasks.exe /query /tn "FCO Admin" 2>$null)) {
+    try { Start-Process schtasks.exe -ArgumentList '/delete', '/tn', '"FCO Admin"', '/f' -Verb RunAs -WindowStyle Hidden -Wait } catch { }
+}
 
 # ------------------------------------------------------------------ 2. shortcuts
 $links = @(); if ($info) { $links += @($info.links) }

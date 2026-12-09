@@ -1,7 +1,8 @@
 #Requires AutoHotkey v2.0
 #SingleInstance Off                                ; FCO handles it itself, below: only one FCO at a time
+FCO_MUTEX := 0, KEEP_LIB := false
 if !(A_Args.Length && A_Args[1] = "--selftest") {
-    DllCall("CreateMutex", "Ptr", 0, "Int", 0, "Str", "Local\ForeverClaudeOverlay")
+    FCO_MUTEX := DllCall("CreateMutex", "Ptr", 0, "Int", 0, "Str", "Local\ForeverClaudeOverlay", "Ptr")
     if (A_LastError = 183) {                       ; FCO is already running: bring that one up and quit
         DetectHiddenWindows true
         for h in WinGetList("ahk_class AutoHotkey ahk_exe " A_ScriptName = "FCO.ahk" ? "FCO.exe" : A_ScriptName)
@@ -9,11 +10,18 @@ if !(A_Args.Length && A_Args[1] = "--selftest") {
                 PostMessage 0x8123, 0, 0, , h
         ExitApp
     }
+    ; "Always start as administrator" is a Windows scheduled task ("FCO Admin", made by AdminSetup.ps1).
+    ; Started the normal way? Hand over to the task (no Windows prompt) and quit. --fromtask = started
+    ; by the task: never hand over again, so it can't loop.
+    if (!A_IsAdmin && !(A_Args.Length && A_Args[1] = "--fromtask") && AdminTaskExists())
+        RelaunchAdmin(false)
 }
 OnMessage(0x8123, (*) => (ShowPanel(), 0))         ; another start of FCO asks this one to show itself
+if A_IsAdmin                                       ; let a normal (non-admin) start of FCO reach this one
+    DllCall("ChangeWindowMessageFilterEx", "Ptr", A_ScriptHwnd, "UInt", 0x8123, "UInt", 1, "Ptr", 0)
 ; VERSION: MAJOR.MINOR.PATCH. PATCH = fixes only, MINOR = new features, MAJOR = big overhaul.
 ; This line is the only place the version lives (the installer and updater read it from here).
-FCO_VERSION := "1.8.0"
+FCO_VERSION := "1.9.0"
 FCO_REPO := "jcbasquez/FCO"                     ; GitHub repo that hosts the releases
 ; ============================================================================================
 ;  Forever Claude Overlay (FCO)  -  a Blizzard-style chat panel for talking to Claude in WoW.
@@ -41,7 +49,7 @@ if (A_Args.Length && A_Args[1] = "--selftest")       ; a test copy never touches
     F.lib .= "-test"
 DirCreate F.profiles
 DirCreate F.lib                                    ; photos still here at start = FCO crashed: RecoverLibrary() brings them back
-OnExit (*) => (CleanupLib(), 0)                    ; photos are temporary: gone when FCO exits
+OnExit (*) => (KEEP_LIB ? 0 : CleanupLib(), 0)    ; photos are temporary: gone when FCO exits (kept when FCO restarts itself)
 for fl in [F.inbox, F.status, F.reply]
     if !FileExist(fl)
         FileAppend "", fl
@@ -59,7 +67,7 @@ DEF := Map(
     "CTrim", "E8C25A", "CGold", "FFD100", "CText", "EADFC4", "CInset", "0B0907", "CFont", "Friz Quadrata TT",
     "CaptureArea", "Full screen", "HideOnCapture", 1, "AutoAttach", 0,
     "Timestamps", 1, "KeepLines", 300, "Profile", "", "FirstRunDone", 0,
-    "NoBrackets", 0, "SpotShots", 1, "AutoCallSwitch", 0, "CallMix", "V2", "NoCallMix", "V1", "AutoClaude", 0)
+    "NoBrackets", 0, "SpotShots", 1, "RunAsAdmin", 0, "AutoCallSwitch", 0, "CallMix", "V2", "NoCallMix", "V1", "AutoClaude", 0)
 CHOICES := Map(
     "Theme", ["Horde", "Alliance", "Neutral", "Arcane", "Custom"],
     "Opacity", [60, 70, 80, 90, 95, 100],
@@ -148,6 +156,8 @@ bSet := g.AddText("BackgroundTrans Center 0x200", Chr(0xE713))
 bHelp := g.AddText("BackgroundTrans Center 0x200", Chr(0xE897))
 bLock := g.AddText("BackgroundTrans Center 0x200", "")
 bHide := g.AddText("BackgroundTrans Center 0x200", Chr(0xE8BB))
+bPower := g.AddText("BackgroundTrans Center 0x200", Chr(0xE7E8))
+bAdmin := g.AddText("BackgroundTrans Center 0x200", Chr(0xE7BA))
 statusTxt := g.AddText("BackgroundTrans", "")
 connTxt := g.AddText("BackgroundTrans Right", "")
 profTxt := g.AddText("BackgroundTrans Right", "")
@@ -170,7 +180,8 @@ ROW := [bCap, bFocus, bShow, bLib, bSnap, bCopy, bQuick]
 
 Hint(bProf, "Profiles: switch character, auto-detect, links & notes"), Hint(bSet, "Settings"), Hint(bHelp, "How FCO works")
 bHelp.OnEvent("Click", (*) => ShowGuide()), connTxt.OnEvent("Click", (*) => StartClaude())
-Hint(bHide, "Hide (Scroll Lock off)")
+Hint(bHide, "Hide (Scroll Lock off)"), Hint(bPower, "Power: exit FCO, exit WoW, restart or shut down your PC")
+Hint(bAdmin, "FCO is not running as administrator. Click to fix (needed for Restart / Shut down)")
 Hint(bSend, "Send to Claude (Enter)"), Hint(bCap, "Capture: take a photo for the library")
 Hint(bFocus, "Highlighter: drag a box on your screen, Claude focuses there in your next message")
 Hint(bLib, "Photo library: your last 5 photos"), Hint(bSnap, "Snap + ask: take a photo and send it with your message")
@@ -180,6 +191,8 @@ bProf.OnEvent("Click", (*) => ProfileMenu())
 bSet.OnEvent("Click", (*) => OpenSettings())
 bLock.OnEvent("Click", (*) => CycleSizeMode())
 bHide.OnEvent("Click", (*) => HidePanel())
+bPower.OnEvent("Click", (*) => PowerMenu())
+bAdmin.OnEvent("Click", (*) => AdminFix())
 gem.OnEvent("Click", (*) => st.collapsed ? ToggleFold() : 0)
 bSend.OnEvent("Click", (*) => SendChat())
 bCap.OnEvent("Click", (*) => Capture())
@@ -189,7 +202,7 @@ bSnap.OnEvent("Click", (*) => SendChat(true))
 bCopy.OnEvent("Click", (*) => CopyReply())
 bQuick.OnEvent("Click", (*) => QuickMenu())
 bShow.OnEvent("Click", (*) => ShowMe())
-for c in [bHelp, bProf, bSet, bLock, bHide, bSend, bCap, bFocus, bShow, bLib, bSnap, bCopy, bQuick]
+for c in [bHelp, bProf, bSet, bLock, bPower, bHide, bAdmin, bSend, bCap, bFocus, bShow, bLib, bSnap, bCopy, bQuick]
     c.OnEvent("DoubleClick", (*) => 0)             ; a fast second click isn't lost as a double-click
 DllCall("uxtheme\SetWindowTheme", "Ptr", hist.Hwnd, "Str", "DarkMode_Explorer", "Ptr", 0)   ; dark scrollbar
 SetCue(inp, "Ask Claude…   [P1] photo · [V1] volume mix")
@@ -871,7 +884,7 @@ GuideLinks() {
 }
 
 OpenGuide(url) {
-    try Run url                                    ; your default browser
+    try OpenUrl(url)
     catch
         Tip("Couldn't open " url)
 }
@@ -1330,7 +1343,7 @@ ChatLink(wp, lp, *) {                              ; click a link in the chat = 
     SendMessage 0x44B, 0, tr.Ptr, hist             ; EM_GETTEXTRANGE
     if RegExMatch(StrGet(txt), "i)fco:highlight|highlighter")   ; handled by ChatWordClick
         return
-    try Run StrGet(txt)
+    try OpenUrl(StrGet(txt))
 }
 
 ; Icons light up under the mouse; the bottom buttons also get a glowing face.
@@ -1338,7 +1351,7 @@ HoverStyle(h, on) {
     if !TIPCTL.Has(h)
         return
     try {                                          ; only the icon itself repaints: no blinking
-        TIPCTL[h].SetFont("c" (on ? "FFFFFF" : GOLD))
+        TIPCTL[h].SetFont("c" (on ? "FFFFFF" : h = bAdmin.Hwnd ? "FFA726" : GOLD))
         TIPCTL[h].Redraw()
     }
 }
@@ -1380,8 +1393,9 @@ ApplyLook() {
     ttl.SetFont("s" Round(9 * sc) " bold c" GOLD, TFONT)
     verTxt.SetFont("s" Round(7 * sc) " norm c" Mix(GOLD, "000000", 0.55), "Segoe UI")
     gem.SetFont("s" Round(10 * sc) " bold", "Segoe UI Symbol")
-    for c in [bHelp, bProf, bSet, bLock, bHide]
+    for c in [bHelp, bProf, bSet, bLock, bPower, bHide, bAdmin]
         c.SetFont("s" Round(10 * sc) " norm c" GOLD, ICONF)
+    bAdmin.SetFont("cFFA726")                          ; the not-admin warning stays amber
     statusTxt.SetFont("s" fs " bold cFFFFFF", S["Universal"] ? S["UniFont"] : TFONT)
     connTxt.SetFont("s" Round(8 * sc) " norm", TFONT)
     profTxt.SetFont("s" Round(8 * sc) " norm c" GOLD, TFONT)
@@ -1408,7 +1422,11 @@ Layout() {
     ttl.Move(Z(28), Z(5), tw, Z(20))
     verTxt.Move(Z(28) + TextWidth("Forever Claude Overlay", Round(9 * sc), TFONT, true) + Z(6), Z(6), Z(44), Z(20))
     bx := W - Z(8)
-    for c in [bHide, bLock, bSet, bProf, bHelp] {
+    for c in [bHide, bPower, bLock, bSet, bProf, bHelp, bAdmin] {
+        if (c = bAdmin && A_IsAdmin) {            ; running as administrator: no warning
+            c.Visible := false
+            continue
+        }
         cw := c = bLock ? Z(36) : Z(20)
         bx -= cw + Z(2)
         c.Move(bx, Z(5), cw, Z(20))
@@ -1695,6 +1713,7 @@ SETTING_PAGES := ["General", "Look", "Text", "Theme", "Marks", "Capture", "Chat"
 LABELS := Map(
     "NoBrackets", "Commands without brackets (P2, V1, Game Mix)",
     "SpotShots", "Quiet screen photo with each message (instant SHOW ME)",
+    "RunAsAdmin", "Always start FCO as administrator (Restart / Shut down)",
     "AutoCallSwitch", "Auto-switch when a voice call starts / ends",
     "CallMix", "In a call, use", "NoCallMix", "After the call, use",
     "AutoClaude", "Start Claude in the background with FCO",
@@ -1725,6 +1744,7 @@ OpenSettings(page := "General") {
         ShowPage(page)
         return
     }
+    S["RunAsAdmin"] := AdminTaskExists() ? 1 : 0   ; the box shows whether the task really exists
     W := 560, H := 520, tH := 30
     sg := Gui("+AlwaysOnTop -Caption +ToolWindow +OwnDialogs", "FCO Settings")
     st.settings := sg
@@ -1768,9 +1788,9 @@ OpenSettings(page := "General") {
     ; --- General ---
     y := cy
     AddCycle(sg, "General", "ShowKey", cx, y), y += 34
-    for k in ["FollowScrollLock", "TypeOnOpen", "HideAfterSend", "PopOnReply", "FadeIdle", "CheckUpdates", "OnlyOverWoW", "LockPos", "CapsKeys"]
+    for k in ["FollowScrollLock", "TypeOnOpen", "HideAfterSend", "PopOnReply", "FadeIdle", "CheckUpdates", "OnlyOverWoW", "LockPos", "CapsKeys", "RunAsAdmin"]
         AddToggle(sg, "General", k, cx, y), y += 30
-    Note("General", cx, y + 6, 370, 100, "Keys: the show / hide key above (no Scroll Lock on your keyboard? pick another).  Enter = send, Esc = cancel.`nIn WoW (FCO addon): /fco detect = send your character (UI reloads once), /fco chat = organize chat tabs.")
+    Note("General", cx, y + 4, 370, 64, "Keys: the show / hide key above (no Scroll Lock on your keyboard? pick another).  Enter = send, Esc = cancel.`nIn WoW (FCO addon): /fco detect = send your character (UI reloads once), /fco chat = organize chat tabs.")
 
     ; --- Look ---
     y := cy
@@ -2004,6 +2024,15 @@ ToggleSetting(key, box, *) {
         SetTimer HelperStatus, -1500
         HelperStatus()
     }
+    if (key = "RunAsAdmin") {                      ; the setting is really the "FCO Admin" task: make / remove it
+        want := S[key]
+        S[key] := A_IsAdmin && AdminTaskExists() ? 1 : 0, IniWrite(S[key], F.ini, "s", key)
+        box.Value := S[key] ? "☑" : "☐", box.Redraw()
+        if want
+            AdminFix()
+        else
+            AdminOff(), S[key] := AdminTaskExists() ? 1 : 0, box.Value := S[key] ? "☑" : "☐", box.Redraw()
+    }
     if (key = "AutoCallSwitch")
         Tip(S[key] ? "Auto-switch on: " MixName(S["CallMix"]) " in a call, " MixName(S["NoCallMix"]) " after." : "Auto-switch off.")
 }
@@ -2204,6 +2233,7 @@ BUTTONS (hover any icon to see its name)
   Copy: copy Claude's macro from the last answer, then paste it in WoW
   Lightning: quick actions (ready-made questions, your guide links, volume mixes)
   Person: character profiles.  Gear: settings.  ?: this guide
+  Power: exit FCO, exit WoW, restart or shut down the PC.  Amber ⚠: FCO isn't running as administrator (click to fix)
   Lock: each click = locked, then unlocked free form, then unlocked fixed shape. Unlocked: drag the right/bottom edge to resize
 
 IN WOW (FCO addon)
@@ -2235,7 +2265,7 @@ StartClaude() {
         return StartHelper() ? Tip("Starting background Claude…") : 0
     if !ClaudeExe() {
         if (MsgBox("Claude Code isn't installed on this PC. FCO needs it: it's the part that answers you (needs a Claude Pro or Max plan).`n`nOpen the Claude Code page to install it?", "Forever Claude Overlay", "YesNo Icon! 0x40000") = "Yes")
-            Run "https://claude.com/claude-code"
+            OpenUrl("https://claude.com/claude-code")
         return
     }
     Run A_ComSpec ' /k title FCO - Claude (keep this open) && cd /d "' DIR '" && claude "Read CLAUDE.md and start listening to the overlay."', DIR
@@ -2678,6 +2708,118 @@ SetupClaude() {
     if !FileExist(DIR "\SetupClaude.ps1")
         return Tip("SetupClaude.ps1 is missing from the FCO folder. Update or reinstall FCO.")
     Run 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "' DIR '\SetupClaude.ps1"', DIR
+}
+
+; ---------------- power menu + running as administrator ----------------
+AdminTaskExists() {
+    try return RunWait('schtasks.exe /query /tn "FCO Admin"',, "Hide") = 0
+    return false
+}
+
+; Starts FCO again through the "FCO Admin" task (as administrator, no Windows prompt) and quits this one.
+RelaunchAdmin(save := true) {
+    global FCO_MUTEX, KEEP_LIB
+    if save
+        try SavePos()
+    if FCO_MUTEX
+        DllCall("CloseHandle", "Ptr", FCO_MUTEX), FCO_MUTEX := 0      ; let the new FCO start
+    ok := false
+    try ok := RunWait('schtasks.exe /run /tn "FCO Admin"',, "Hide") = 0
+    if ok {
+        KEEP_LIB := true                           ; photos stay: the new FCO picks them up
+        ExitApp
+    }
+    FCO_MUTEX := DllCall("CreateMutex", "Ptr", 0, "Int", 0, "Str", "Local\ForeverClaudeOverlay", "Ptr")
+    return false
+}
+
+; Makes FCO always start as administrator (one Windows prompt now, none later), or restarts it as admin.
+AdminFix(reason := "") {
+    if A_IsAdmin {                                 ; already admin (e.g. Run as administrator): just make it stick
+        if !AdminTaskExists() && FileExist(DIR "\AdminSetup.ps1")
+            try RunWait 'powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' DIR '\AdminSetup.ps1"', DIR, "Hide"
+        return Tip(AdminTaskExists() ? "FCO runs as administrator and will always start that way." : "FCO is running as administrator.")
+    }
+    head := reason != "" ? reason "`n`n" : ""
+    if AdminTaskExists() {
+        if MsgBox(head "Restart FCO as administrator now? (No Windows prompt.)", "FCO administrator", "YesNo Iconi 0x40000") = "Yes"
+            RelaunchAdmin() || Tip("Couldn't restart FCO as administrator.")
+        return
+    }
+    if MsgBox(head "FCO isn't running as administrator. Restart and Shut down in the power menu need it.`n`nSet FCO to always start as administrator? Windows asks for permission once now; after that FCO starts as admin by itself, no prompts.`n`nTurn it off any time: Settings > General.", "FCO administrator", "YesNo Iconi 0x40000") != "Yes"
+        return
+    if !FileExist(DIR "\AdminSetup.ps1")
+        return Tip("AdminSetup.ps1 is missing. Update or reinstall FCO.")
+    try RunWait '*RunAs powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' DIR '\AdminSetup.ps1"', DIR, "Hide"
+    catch
+        return Tip("Cancelled: Windows permission wasn't given.")
+    if !AdminTaskExists()
+        return Tip("Setting up admin didn't work. Try again, or start FCO with right-click > Run as administrator.")
+    SetS("RunAsAdmin", 1)
+    RelaunchAdmin()
+}
+
+AdminOff() {
+    if !AdminTaskExists()
+        return
+    try {
+        if A_IsAdmin
+            RunWait 'schtasks.exe /delete /tn "FCO Admin" /f',, "Hide"
+        else
+            RunWait '*RunAs powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' DIR '\AdminSetup.ps1" -Remove', DIR, "Hide"
+    }
+    Tip(AdminTaskExists() ? "Couldn't turn it off (Windows permission wasn't given)." : "FCO starts normally from now on (not as administrator).")
+}
+
+; Links open in your normal browser. (From an admin FCO, Run would start the browser as admin too.)
+OpenUrl(url) {
+    if A_IsAdmin && RegExMatch(url, "i)^(https?://|www\.)")
+        Run 'explorer.exe "' url '"'
+    else
+        Run url
+}
+
+PowerMenu() {
+    m := Menu()
+    m.Add("Exit FCO", (*) => ClosePanel())
+    m.Add("Exit WoW Forever", (*) => ExitWoW())
+    if !WowWin()
+        m.Disable("Exit WoW Forever")
+    m.Add()
+    m.Add("Restart my computer…", (*) => PowerPC("restart"))
+    m.Add("Shut down my computer…", (*) => PowerPC("shutdown"))
+    if !A_IsAdmin {
+        m.Add()
+        m.Add("⚠  Not running as administrator: fix…", (*) => AdminFix())
+    }
+    st.menuOpen := true
+    m.Show()
+    st.menuOpen := false
+}
+
+WowWin() => WinExist("ahk_exe Wow.exe") || WinExist("ahk_exe WowClassic.exe")
+
+; Closes WoW the way its own window X / Alt+F4 does (a normal close request, no keys sent to the game).
+ExitWoW() {
+    if !(h := WowWin())
+        return Tip("WoW isn't running.")
+    if MsgBox("Close WoW Forever now? You log out right away, like Alt+F4.", "FCO power", "YesNo Icon? Default2 0x40000") != "Yes"
+        return
+    pid := WinGetPID("ahk_id " h)
+    try WinClose "ahk_id " h
+    if ProcessWaitClose(pid, 10)                   ; still open after 10 s
+        if MsgBox("WoW didn't close. Force it closed?", "FCO power", "YesNo Icon! Default2 0x40000") = "Yes"
+            try ProcessClose pid
+}
+
+PowerPC(kind) {
+    if !A_IsAdmin
+        return AdminFix("Restart and Shut down from FCO need FCO to run as administrator.")
+    word := kind = "restart" ? "Restart" : "Shut down"
+    if MsgBox(word " your computer now?`n`nSave your work first: open programs will close" (WowWin() ? ", including WoW." : "."), "FCO power", "YesNo Icon! Default2 0x40000") != "Yes"
+        return
+    SavePos()
+    Run 'shutdown.exe ' (kind = "restart" ? "/r" : "/s") ' /t 0',, "Hide"   ; /t 0: apps with unsaved work can still ask
 }
 
 ; ---------------- updates (free, from GitHub Releases; costs no Claude usage) ----------------

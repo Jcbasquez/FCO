@@ -4,6 +4,17 @@ Version numbers: MAJOR.MINOR.PATCH
   MINOR (1.1.x -> 1.2.0) = new features
   MAJOR (1.x.x -> 2.0.0) = big overhaul
 
+1.9.0  (December 9, 2026)
+  - Power button (title bar): Exit FCO, Exit WoW Forever (a normal
+    close, like Alt+F4; asks first), Restart my computer, Shut down my
+    computer (both ask first; apps with unsaved work can still ask).
+  - Restart / Shut down need FCO to run as administrator. When it
+    isn't, an amber warning icon shows in the title bar: click it to
+    make FCO always start as administrator (Windows asks once, then
+    never again). On / off: Settings > General. The installer asks too.
+  - Links (guides, chat) still open in your normal browser when FCO
+    runs as administrator.
+
 1.8.0  (December 9, 2026)
   - SHOW ME is now instant: no waiting for Claude. When Claude's
     answer is about something on your screen, it quietly saves where

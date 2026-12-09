@@ -1,6 +1,6 @@
 ====================================================================
   FOREVER CLAUDE OVERLAY (FCO)
-  Version 1.8.0   |   Created by JB on December 8, 2026
+  Version 1.9.0   |   Created by JB on December 8, 2026
 ====================================================================
 
 FCO is a chat window that sits on top of World of Warcraft (made for
@@ -75,6 +75,10 @@ without alt-tabbing out of the game.
 
   Title bar:  ?  guide  |  person  profiles  |  gear  settings  |
               minimize  |  taller chat  |  X  hide
+  Power button: Exit FCO, Exit WoW Forever, Restart or Shut down your
+  PC (each asks first). Restart / Shut down need FCO to run as
+  administrator: an amber warning icon means it isn't; click it to fix
+  (Windows asks once). On / off: Settings > General.
 
 
 --------------------------------------------------------------------

@@ -18,7 +18,7 @@ try {
     $src = "$tmp\x"
     if (-not (Test-Path "$src\FCO.ahk")) { $src = (Get-ChildItem "$tmp\x" -Directory | Select-Object -First 1).FullName }
     if (-not (Test-Path "$src\FCO.ahk")) { throw 'The download does not look like FCO.' }
-    foreach ($f in 'FCO.ahk', 'Capture.ps1', 'wait-next.ps1', 'ClaudeHelper.ps1', 'SetupClaude.ps1', 'CLAUDE.md', 'Uninstall.ps1', 'README.txt', 'CHANGES.txt', 'Update.ps1', 'Install.ps1', 'Install.cmd', 'Uninstall.cmd') {
+    foreach ($f in 'FCO.ahk', 'Capture.ps1', 'wait-next.ps1', 'ClaudeHelper.ps1', 'SetupClaude.ps1', 'AdminSetup.ps1', 'CLAUDE.md', 'Uninstall.ps1', 'README.txt', 'CHANGES.txt', 'Update.ps1', 'Install.ps1', 'Install.cmd', 'Uninstall.cmd') {
         if (Test-Path "$src\$f") { Copy-Item "$src\$f" $dir -Force }
     }
     if (Test-Path "$src\.claude") { Copy-Item "$src\.claude" $dir -Recurse -Force }

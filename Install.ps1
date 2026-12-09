@@ -39,7 +39,7 @@ $os = [Environment]::OSVersion.Version
 if ($os.Major -lt 10) { Fail 'FCO needs Windows 10 or 11.' }
 Say "Windows $($os.Major) build $($os.Build): OK" Green
 if ($PSVersionTable.PSVersion.Major -lt 5) { Fail 'FCO needs Windows PowerShell 5.1 or newer.' }
-foreach ($f in 'FCO.ahk', 'Capture.ps1', 'wait-next.ps1', 'ClaudeHelper.ps1', 'SetupClaude.ps1', 'CLAUDE.md', 'Uninstall.ps1', 'addon\FCO\FCO.toc', 'addon\FCO\FCO.lua') {
+foreach ($f in 'FCO.ahk', 'Capture.ps1', 'wait-next.ps1', 'ClaudeHelper.ps1', 'SetupClaude.ps1', 'AdminSetup.ps1', 'CLAUDE.md', 'Uninstall.ps1', 'addon\FCO\FCO.toc', 'addon\FCO\FCO.lua') {
     if (-not (Test-Path (Join-Path $src $f))) { Fail "Setup files are missing ($f). Unzip the whole FCO package first, then run Install.cmd again." }
 }
 
@@ -170,6 +170,7 @@ elseif ($claude -and -not $Quiet) {
     $optAuto = YesNo 'Install the auto-Claude activator?' $true
 }
 $optListener = if ($NoListenerShortcut -or $optAuto) { $false } elseif ($claude) { YesNo 'Make a "FCO - Start Claude" shortcut (opens Claude ready to answer the overlay)?' $true } else { $false }
+$optAdmin = if ($Quiet) { $false } else { YesNo 'Always start FCO as administrator? Needed for Restart / Shut down in its power menu (Windows asks permission once now).' $true }
 $fontOk = (Test-Path "$env:WINDIR\Fonts\FRIZQT__.TTF") -or (Test-Path "$env:LOCALAPPDATA\Microsoft\Windows\Fonts\FRIZQT__.TTF")
 if (-not $fontOk) { Say 'Tip: FCO uses the Friz Quadrata font (WoW''s UI font) if you have it installed; otherwise Windows picks a similar font.' DarkGray }
 
@@ -179,13 +180,14 @@ Say "  Program folder : $dir" White
 Say ("  WoW addon into : " + $(if ($chosen) { ($chosen | ForEach-Object { Join-Path $_ 'Interface\AddOns\FCO' }) -join "`n                   " } else { '(skip)' })) White
 Say "  Shortcuts      : desktop=$optDesktop  start menu=$optStart  start with Windows=$optBoot  Claude shortcut=$optListener" White
 Say "  Auto-Claude    : $optAuto" White
+Say "  Run as admin   : $optAdmin" White
 if (-not (YesNo 'Install now?' $true)) { Fail 'Setup cancelled. Nothing was changed.' }
 
 # ---------------------------------------------------------------- 6. install
 $ver = if ((Get-Content (Join-Path $src 'FCO.ahk') -Raw) -match 'FCO_VERSION := "([\d.]+)"') { $Matches[1] } else { '0.0.0' }
 Head 'Installing'
 Get-Process FCO -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$dir*" } | Stop-Process -Force
-foreach ($f in 'FCO.ahk', 'Capture.ps1', 'wait-next.ps1', 'ClaudeHelper.ps1', 'SetupClaude.ps1', 'CLAUDE.md', 'Uninstall.ps1', 'README.txt', 'CHANGES.txt', 'Update.ps1', 'Install.ps1', 'Install.cmd', 'Uninstall.cmd', 'game-notes.md') {
+foreach ($f in 'FCO.ahk', 'Capture.ps1', 'wait-next.ps1', 'ClaudeHelper.ps1', 'SetupClaude.ps1', 'AdminSetup.ps1', 'CLAUDE.md', 'Uninstall.ps1', 'README.txt', 'CHANGES.txt', 'Update.ps1', 'Install.ps1', 'Install.cmd', 'Uninstall.cmd', 'game-notes.md') {
     if ($f -eq 'game-notes.md' -and (Test-Path (Join-Path $dir $f))) { continue }   # keep Claude's research on reinstall
     if (Test-Path (Join-Path $src $f)) { Copy-Item (Join-Path $src $f) $dir -Force }
 }
@@ -229,6 +231,10 @@ if ($optListener) {
     $links += $p
 }
 
+if ($optAdmin) {
+    try { Start-Process powershell.exe -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', "`"$dir\AdminSetup.ps1`"" -Verb RunAs -WindowStyle Hidden -Wait } catch { }
+    if (schtasks.exe /query /tn 'FCO Admin' 2>$null) { Say 'FCO will always start as administrator.' Green } else { Say 'Run-as-admin was not set up (permission not given). FCO > power button > fix, any time.' DarkYellow }
+}
 if ($optAuto) {
     [IO.File]::WriteAllText((Join-Path $dir 'autoclaude.setup'), 'on')   # FCO turns Settings > Claude on at its next start
     Say 'Auto-Claude activator installed.' Green
