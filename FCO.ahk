@@ -13,7 +13,7 @@ if !(A_Args.Length && A_Args[1] = "--selftest") {
 OnMessage(0x8123, (*) => (ShowPanel(), 0))         ; another start of FCO asks this one to show itself
 ; VERSION: MAJOR.MINOR.PATCH. PATCH = fixes only, MINOR = new features, MAJOR = big overhaul.
 ; This line is the only place the version lives (the installer and updater read it from here).
-FCO_VERSION := "1.3.2"
+FCO_VERSION := "1.4.0"
 FCO_REPO := "jcbasquez/FCO"                     ; GitHub repo that hosts the releases
 ; ============================================================================================
 ;  Forever Claude Overlay (FCO)  -  a Blizzard-style chat panel for talking to Claude in WoW.
@@ -90,7 +90,7 @@ if !FileExist(F.quick)
 
 st := {collapsed: false, big: IniRead(F.pos, "pos", "big", 0) + 0, shown: false, typing: false, waiting: false
     , capturing: false, menuOpen: false, popup: false, lastReply: "", unread: false, stamps: Map()
-    , prevWin: 0, connT: "", histText: "", W: 410, H: 300, settings: 0, typeAt: 0, limitUntil: "", limitBack: false, limG: 0, marks: [], markStep: 0
+    , prevWin: 0, connT: "", histText: "", W: 410, H: 300, settings: 0, typeAt: 0, limitUntil: "", limitBack: false, limG: 0, marks: [], markStep: 0, focusNext: false
     , photoNum: 0, photos: [], lib: 0, libBg: 0, detectMode: "", libIdx: 1, libW: 0, libH: 0, libPic: 0, libBadge: 0, libCount: 0}
 
 ; ---------------- the panel ----------------
@@ -155,17 +155,19 @@ OnMessage(0x4E, ChatLink)
 inp := g.AddEdit("-E0x200 -Multi Background" INSET, "")
 bSend := g.AddText("BackgroundTrans Center 0x200", Chr(0xE724))
 bCap := g.AddText("BackgroundTrans Center 0x200", Chr(0xE722))
+bFocus := g.AddText("BackgroundTrans Center 0x200", Chr(0xE7E6))
 bLib := g.AddText("BackgroundTrans Center 0x200", Chr(0xE8B9))
 bSnap := g.AddText("BackgroundTrans Center 0x200", Chr(0xE722) " " Chr(0xE724))
 bCopy := g.AddText("BackgroundTrans Center 0x200", Chr(0xE8C8))
 bQuick := g.AddText("BackgroundTrans Center 0x200", Chr(0xE945) " " Chr(0xE70D))
-BODY := [statusTxt, connTxt, profTxt, hist, inp, bSend, bCap, bLib, bSnap, bCopy, bQuick]
-ROW := [bCap, bLib, bSnap, bCopy, bQuick]
+BODY := [statusTxt, connTxt, profTxt, hist, inp, bSend, bCap, bFocus, bLib, bSnap, bCopy, bQuick]
+ROW := [bCap, bFocus, bLib, bSnap, bCopy, bQuick]
 
 Hint(bProf, "Profiles: switch character, auto-detect, links & notes"), Hint(bSet, "Settings"), Hint(bHelp, "How FCO works")
 bHelp.OnEvent("Click", (*) => ShowGuide()), connTxt.OnEvent("Click", (*) => StartClaude())
 Hint(bFold, "Fold to the title bar"), Hint(bBig, "Taller chat"), Hint(bHide, "Hide (Scroll Lock off)")
 Hint(bSend, "Send to Claude (Enter)"), Hint(bCap, "Capture: take a photo for the library")
+Hint(bFocus, "Highlighter: drag a box on your screen, Claude focuses there in your next message")
 Hint(bLib, "Photo library: your last 5 photos"), Hint(bSnap, "Snap + ask: take a photo and send it with your message")
 Hint(bCopy, "Copy Claude's macro (or the whole last reply)"), Hint(bQuick, "Quick questions")
 bProf.OnEvent("Click", (*) => ProfileMenu())
@@ -176,11 +178,12 @@ bHide.OnEvent("Click", (*) => HidePanel())
 gem.OnEvent("Click", (*) => st.collapsed ? ToggleFold() : 0)
 bSend.OnEvent("Click", (*) => SendChat())
 bCap.OnEvent("Click", (*) => Capture())
+bFocus.OnEvent("Click", (*) => Highlighter())
 bLib.OnEvent("Click", (*) => ToggleLibrary())
 bSnap.OnEvent("Click", (*) => SendChat(true))
 bCopy.OnEvent("Click", (*) => CopyReply())
 bQuick.OnEvent("Click", (*) => QuickMenu())
-for c in [bHelp, bProf, bSet, bFold, bBig, bHide, bSend, bCap, bLib, bSnap, bCopy, bQuick]
+for c in [bHelp, bProf, bSet, bFold, bBig, bHide, bSend, bCap, bFocus, bLib, bSnap, bCopy, bQuick]
     c.OnEvent("DoubleClick", (*) => 0)             ; a fast second click isn't lost as a double-click
 DllCall("uxtheme\SetWindowTheme", "Ptr", hist.Hwnd, "Str", "DarkMode_Explorer", "Ptr", 0)   ; dark scrollbar
 SetCue(inp, "Ask Claude…  try [photo 1]")
@@ -355,6 +358,10 @@ SendChat(withShot := false) {
         Tip("Photo " missing " isn't in the library (it keeps your last 5). Fix the number, then send.")
         return
     }
+    if (st.focusNext && FileExist(DIR "\focus.png")) {          ; the last highlight goes with this message, once
+        full .= " {focus: the player highlighted an area = " DIR "\focus.png, box " Trim(FileRead(DIR "\focus.txt"), " `t`r`n") " (percent of that image)}"
+        st.focusNext := false
+    }
     ToInbox(full, text)
     StopTyping()
     if S["HideAfterSend"] && S["FollowScrollLock"]
@@ -449,6 +456,88 @@ Capture() {
 }
 
 ToggleLibrary() => st.lib ? CloseLibrary() : OpenLibrary()
+
+; Highlighter: the player drags a box on the screen. FCO keeps one picture of the screen + that box
+; (focus.png / focus.txt, replaced each time), and the next message asks Claude to look there.
+Highlighter() {
+    static busy := false
+    if busy
+        return
+    busy := true
+    if st.typing
+        st.typing := false, g.Opt("+E0x08000000")
+    g.Hide()
+    if st.lib
+        st.lib.Hide()
+    CoordMode "Mouse", "Screen"
+    sw := A_ScreenWidth, sh := A_ScreenHeight
+    cover := Gui("+AlwaysOnTop -Caption +ToolWindow", "FCO Highlighter")   ; catches the drag so it never reaches the game
+    cover.BackColor := "000000"
+    cover.Show("x0 y0 w" sw " h" sh " NoActivate")
+    WinSetTransparent 1, cover
+    DllCall("SetCursor", "Ptr", DllCall("LoadCursor", "Ptr", 0, "Ptr", 32515, "Ptr"))   ; crosshair
+    ToolTip "Drag a box around what Claude should look at.   Esc = cancel", sw // 2 - 170, 40, 3
+    KeyWait "LButton"
+    t0 := A_TickCount, x1 := y1 := 0, ok := false
+    loop {
+        if GetKeyState("Escape", "P") || (A_TickCount - t0 > 60000)
+            break
+        if GetKeyState("LButton", "P") {
+            MouseGetPos &x1, &y1
+            ok := true
+            break
+        }
+        DllCall("SetCursor", "Ptr", DllCall("LoadCursor", "Ptr", 0, "Ptr", 32515, "Ptr"))
+        Sleep 10
+    }
+    box := 0, rx := ry := rw := rh := 0
+    if ok {
+        box := Gui("+AlwaysOnTop -Caption +ToolWindow +E0x20", "FCO Highlight")
+        box.BackColor := S["MarkColor"]
+        hole := box.AddText("x3 y3 w10 h10 Background010101")
+        WinSetTransColor "010101", box
+        while GetKeyState("LButton", "P") {
+            MouseGetPos &x2, &y2
+            rx := Min(x1, x2), ry := Min(y1, y2), rw := Abs(x2 - x1), rh := Abs(y2 - y1)
+            if (rw > 6 && rh > 6) {
+                hole.Move(3, 3, rw - 6, rh - 6)
+                box.Show("x" rx " y" ry " w" rw " h" rh " NoActivate")
+            }
+            if GetKeyState("Escape", "P") {
+                ok := false
+                break
+            }
+            Sleep 10
+        }
+    }
+    ToolTip , , , 3
+    cover.Destroy()
+    if box
+        box.Destroy()
+    if (ok && rw > 8 && rh > 8) {
+        Sleep 120                                  ; let the box vanish before the picture
+        img := DIR "\focus.png"
+        area := S["CaptureArea"] = "WoW window" ? " -WoW" : ""
+        RunWait 'powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' DIR '\Capture.ps1" "' img '"' area,, "Hide"
+        px := 0, py := 0, pw := sw, ph := sh
+        try {
+            r := StrSplit(Trim(FileRead(img ".rect"), " `t`r`n"), " ")
+            px := r[1], py := r[2], pw := r[3], ph := r[4]
+        }
+        pct := Format("x={:.1f} y={:.1f} w={:.1f} h={:.1f}", (rx - px) * 100 / pw, (ry - py) * 100 / ph, rw * 100 / pw, rh * 100 / ph)
+        try FileDelete DIR "\focus.txt"
+        FileAppend pct, DIR "\focus.txt"
+        st.focusNext := true
+        AddHist("Note", "Highlight saved. Your next message asks Claude to focus on it.")
+    } else
+        Tip("Highlight cancelled.")
+    if st.shown
+        g.Show("NoActivate")
+    if st.lib
+        st.lib.Show("NoActivate")
+    BackToGame()
+    busy := false
+}
 
 ; One big photo at a time, newest first, with arrows and a (position/total) counter.
 OpenLibrary() {
@@ -1116,7 +1205,7 @@ ApplyLook() {
     st.chat := {font: fnt, size: fs, color: fc, bg: fb}
     SendMessage 0x443, 0, Swap(fb), hist               ; EM_SETBKGNDCOLOR
     inp.SetFont("s" fs " norm c" fc, fnt), inp.Opt("Background" fb)
-    for c in [bSend, bCap, bLib, bSnap, bCopy, bQuick]
+    for c in [bSend, bCap, bFocus, bLib, bSnap, bCopy, bQuick]
         c.SetFont("s" Round(12 * sc) " norm c" GOLD, ICONF)
     op := S["Opacity"] + 0
     st.opFull := Round(Min(op, 100) * 2.55), st.alpha := st.opFull
@@ -1163,7 +1252,7 @@ Layout() {
         buttons.Push([W - pad - sw, y, sw, ih])
         bSend.Move(W - pad - sw, y, sw, ih)
         y += ih + Z(8)
-        gap := Z(5), bw := (W - 2 * pad - 4 * gap) // 5
+        gap := Z(5), bw := (W - 2 * pad - (ROW.Length - 1) * gap) // ROW.Length
         for i, c in ROW {
             bxx := pad + (i - 1) * (bw + gap)
             buttons.Push([bxx, y, bw, ih])
@@ -1177,7 +1266,7 @@ Layout() {
     st.frame := {W: W, H: H, tH: tH, boxes: boxes, buttons: buttons}, st.hov := 0
     st.btnIdx := Map()
     if buttons.Length
-        for i, c in [bSend, bCap, bLib, bSnap, bCopy, bQuick]
+        for i, c in [bSend, bCap, bFocus, bLib, bSnap, bCopy, bQuick]
             st.btnIdx[c.Hwnd] := i
     bg.Value := "HBITMAP:" DrawFrame(W, H, tH, boxes, buttons, FrameT())
     bg.Move(0, 0, W, H)
@@ -1761,6 +1850,7 @@ SHOW / HIDE: Scroll Lock, or the key you pick in Settings > General.
 BUTTONS (hover any icon to see its name)
   Paper plane: send your message
   Camera: take a photo of your screen into the library (the last 5 are kept)
+  Highlighter: drag a box on your screen; your next message asks Claude to focus there
   Picture: photo library, to browse, attach, enlarge or delete photos
   Camera + plane: take a photo and send it with your message
   Copy: copy Claude's macro from the last answer, then paste it in WoW

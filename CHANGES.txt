@@ -4,6 +4,11 @@ Version numbers: MAJOR.MINOR.PATCH
   MINOR (1.1.x -> 1.2.0) = new features
   MAJOR (1.x.x -> 2.0.0) = big overhaul
 
+1.4.0  (December 8, 2026)
+  - New Highlighter button: click it, then drag a box anywhere on your
+    screen. Your next message asks Claude to focus on that spot, and
+    Claude tells you it is. FCO keeps only the last highlight.
+
 1.3.2  (December 8, 2026)
   - Only one FCO can run at a time. Starting it again just brings up
     the FCO that is already open.

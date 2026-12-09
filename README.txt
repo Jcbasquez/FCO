@@ -1,6 +1,6 @@
 ====================================================================
   FOREVER CLAUDE OVERLAY (FCO)
-  Version 1.3.2   |   Created by JB on December 8, 2026
+  Version 1.4.0   |   Created by JB on December 8, 2026
 ====================================================================
 
 FCO is a chat window that sits on top of World of Warcraft (made for
@@ -50,6 +50,9 @@ without alt-tabbing out of the game.
 
   Paper plane ....... Send your message (or press Enter)
   Camera ............ Take a photo of your screen into the library
+  Highlighter ....... Drag a box on your screen. Your next message
+                      asks Claude to focus on that spot. FCO keeps
+                      only your last highlight (focus.png).
   Picture ........... Photo library: see your last 5 photos
   Camera + plane .... Take a photo AND send it with your message
   Copy sheets ....... Copy the macro from Claude's last answer,

@@ -12,6 +12,7 @@ After you answer, start it again. Don't use any polling or timed monitor: the pl
 ## Reading a message
 Lines look like: `PANEL CHAT: 14:05:12 | [profile: Teen] what should I upgrade? [photo 3] {photo 3 = C:\...\photo-3.png}`
 - `[profile: X]`: the player's character profile is in `profiles\X.txt` (character data from the game, guide LINKS to follow, NOTES). Read it the first time you see a profile, and again after the player updates it. Follow its LINKS when relevant.
+- `{focus: ... = path, box x= y= w= h=}`: the player used the highlighter to point at part of their screen. Open that image, look first inside the box (percent of the image) and answer about it. Start your reply with the line `🔍 Focusing on your last highlight.`
 - `{photo N = path}`: open that exact image. Only use photos named in the message. Never guess which photo they mean.
 - `[FCO FEATURE REQUEST] ...`: the player wants the overlay changed. Edit `FCO.ahk` (AutoHotkey v2) carefully: back it up first, check it with `FCO.exe /ErrorStdOut /validate FCO.ahk`, then restart `FCO.exe`. AHK v2 names ignore capitals, so don't name a local variable like a global one (`F`, `S`, `st`, `g`).
 
