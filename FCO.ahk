@@ -1,8 +1,19 @@
 #Requires AutoHotkey v2.0
-#SingleInstance Force
+#SingleInstance Off                                ; FCO handles it itself, below: only one FCO at a time
+if !(A_Args.Length && A_Args[1] = "--selftest") {
+    DllCall("CreateMutex", "Ptr", 0, "Int", 0, "Str", "Local\ForeverClaudeOverlay")
+    if (A_LastError = 183) {                       ; FCO is already running: bring that one up and quit
+        DetectHiddenWindows true
+        for h in WinGetList("ahk_class AutoHotkey ahk_exe " A_ScriptName = "FCO.ahk" ? "FCO.exe" : A_ScriptName)
+            if (WinGetPID(h) != DllCall("GetCurrentProcessId"))
+                PostMessage 0x8123, 0, 0, , h
+        ExitApp
+    }
+}
+OnMessage(0x8123, (*) => (ShowPanel(), 0))         ; another start of FCO asks this one to show itself
 ; VERSION: MAJOR.MINOR.PATCH. PATCH = fixes only, MINOR = new features, MAJOR = big overhaul.
 ; This line is the only place the version lives (the installer and updater read it from here).
-FCO_VERSION := "1.3.1"
+FCO_VERSION := "1.3.2"
 FCO_REPO := "jcbasquez/FCO"                     ; GitHub repo that hosts the releases
 ; ============================================================================================
 ;  Forever Claude Overlay (FCO)  -  a Blizzard-style chat panel for talking to Claude in WoW.
