@@ -1,6 +1,6 @@
 ====================================================================
   FOREVER CLAUDE OVERLAY (FCO)
-  Version 1.5.0   |   Created by JB on December 8, 2026
+  Version 1.6.0   |   Created by JB on December 8, 2026
 ====================================================================
 
 FCO is a chat window that sits on top of World of Warcraft (made for
@@ -26,6 +26,9 @@ without alt-tabbing out of the game.
    - Not signed in yet? Follow Claude's sign-in steps once.
    - Keep the Claude window open while you play (minimized is fine).
    When FCO shows a green "Claude listening", you are ready.
+   Easier: turn on auto-Claude (the installer asks, or Settings >
+   Claude). FCO then starts Claude by itself, hidden, every time FCO
+   starts and stops it when FCO closes. No window to keep open.
 
 3. LOAD THE ADDON IN WOW
    The installer put the FCO addon in your WoW AddOns folder.
@@ -60,7 +63,11 @@ without alt-tabbing out of the game.
   Camera + plane .... Take a photo AND send it with your message
   Copy sheets ....... Copy the macro from Claude's last answer,
                       then paste it into WoW's macro window
-  Lightning ......... Ready-made questions (edit them in Settings)
+  Lightning ......... Quick actions:
+                      Quick questions (edit them in Settings > Chat)
+                      Quick guides (your profile's guide links,
+                        one by one or all at once, in your browser)
+                      Volume mixes (switch to a saved mix)
 
   Title bar:  ?  guide  |  person  profiles  |  gear  settings  |
               minimize  |  taller chat  |  X  hide
@@ -77,7 +84,7 @@ without alt-tabbing out of the game.
   - Paperclip = attach that photo to your message.
     Expand arrows = see it almost full screen.
     Trash bin = delete it (FCO asks first).
-  - You can also type  [photo 3]  in a message to attach photo #3.
+  - You can also type  [P3]  in a message to attach photo #3.
   - Photos are temporary. They are deleted when you exit FCO
     (right-click FCO > Exit). Hiding FCO keeps them.
 
@@ -96,6 +103,9 @@ without alt-tabbing out of the game.
   Profiles are named after the character: Teen Titans (full name) or
   Teen (first name only), set in Settings > Profile.
   Switch, update, create, rename or delete profiles from the menu.
+  Open all guide links: person menu, Settings > Profile, or one at a
+  time from Quick actions > Quick guides. Write a link as just the
+  address, or "Name - https://..." to give it a name in the menu.
 
 
 --------------------------------------------------------------------
@@ -130,9 +140,32 @@ without alt-tabbing out of the game.
   Theme ....... CUSTOMIZE CURRENT THEME makes an editable copy of
                 your theme: change every color and the title font.
   Capture ..... Whole screen or WoW window only, hide FCO in photos
-  Chat ........ Timestamps, history length, quick questions
+  Chat ........ Timestamps, history length, quick questions,
+                commands without brackets (type P3 or V1 instead of
+                [P3] or [V1]; a mix name works as a whole message)
   Profile ..... Links and notes of your active profile
+  Volume ...... Up to 5 volume mixes (see VOLUME MIXES below)
+  Claude ...... Auto-Claude: start Claude in the background with
+                FCO. SET UP CLAUDE installs Claude Code and logs
+                you in if needed. START NOW / STOP.
   Ask Claude .. Ask Claude to add a feature to FCO itself
+
+
+--------------------------------------------------------------------
+  VOLUME MIXES  (Settings > Volume)
+--------------------------------------------------------------------
+
+  Save how the Windows volume mixer is set right now (main volume and
+  every app, like WoW, Discord, Spotify) into one of 5 slots, and name
+  it, e.g. Game Mix or Discord Call. To switch:
+  - type  [V1]  or  [Game Mix]  in FCO's message box and press Enter
+  - or Quick actions > Volume mixes, or USE in Settings > Volume
+  FCO does this itself: it costs no Claude usage. Apps that aren't
+  open are skipped. Hover a mix name in Settings to see its levels.
+
+  Auto-switch for voice calls (OFF by default): FCO switches to one
+  mix when a call starts and another when it ends. A call = Discord,
+  Teams, Zoom, Skype, TeamSpeak, Mumble or Slack is using your mic.
 
 
 --------------------------------------------------------------------
@@ -151,7 +184,7 @@ without alt-tabbing out of the game.
     go to Claude when you send them.
   - The text says "Claude is thinking..." for a long time? Look
     at the Claude window: it may be asking you to approve
-    something.
+    something. (Auto-Claude has no window: see helper.log.)
   - Install folder (default): %LOCALAPPDATA%\Programs\FCO
     Your profiles, settings and chat history live there.
   - Mac / Linux: not supported yet (FCO needs AutoHotkey, which is

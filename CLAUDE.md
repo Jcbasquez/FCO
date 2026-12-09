@@ -9,12 +9,15 @@ Run this in the background (Bash or PowerShell tool with run_in_background):
 It costs nothing while waiting, has no time limit, and exits when a message arrives, which wakes you.
 After you answer, start it again. Don't use any polling or timed monitor: the player wants tokens spent only on their messages.
 
+Background mode (auto-Claude, Settings > Claude): `ClaudeHelper.ps1` does the listening and runs you once per message (`claude -p`, no terminal). Then you do NOT start wait-next.ps1: just answer (steps 1 and 2 under "Answering").
+
 ## Reading a message
 Lines look like: `PANEL CHAT: 14:05:12 | [profile: Teen] what should I upgrade? [photo 3] {photo 3 = C:\...\photo-3.png}`
 - `[profile: X]`: the player's character profile is in `profiles\X.txt` (character data from the game, guide LINKS to follow, NOTES). Read it the first time you see a profile, and again after the player updates it. Follow its LINKS when relevant.
 - `{focus: ... = path, box x= y= w= h=}`: the player used the highlighter to point at part of their screen. Open that image, look first inside the box (percent of the image) and answer about it. Start your reply with the line `🔍 Focusing on your last highlight.`
 - When you need the player to show you something on screen, say "use the highlighter" in your answer: the word highlighter becomes a link. Tapping it opens the highlighter and, once they draw a box, FCO sends `(Here's the highlight you asked for.) {focus: ...}` by itself. Then continue the conversation you were having, using the highlight.
-- `{photo N = path}`: open that exact image. Only use photos named in the message. Never guess which photo they mean.
+- `{photo N = path}`: open that exact image. Only use photos named in the message. Never guess which photo they mean. (The player types `[P3]` for photo 3; FCO turns it into `[photo 3]` for you.)
+- Volume mixes (`[V1]`, `[Game Mix]`) are handled by FCO itself and never reach you. If the player asks about them: Settings > Volume saves up to 5 mixes of the Windows volume mixer, and can switch mixes by itself when a voice call starts/ends (off by default).
 - `[FCO FEATURE REQUEST] ...`: the player wants the overlay changed. Edit `FCO.ahk` (AutoHotkey v2) carefully: back it up first, check it with `FCO.exe /ErrorStdOut /validate FCO.ahk`, then restart `FCO.exe`. AHK v2 names ignore capitals, so don't name a local variable like a global one (`F`, `S`, `st`, `g`).
 
 ## Stay current with the game (never give outdated info)

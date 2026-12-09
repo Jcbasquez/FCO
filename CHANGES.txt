@@ -4,7 +4,29 @@ Version numbers: MAJOR.MINOR.PATCH
   MINOR (1.1.x -> 1.2.0) = new features
   MAJOR (1.x.x -> 2.0.0) = big overhaul
 
-1.5.0  (December 8, 2026)
+1.6.0  (December 9, 2026)
+  - Volume mixes (Settings > Volume): save up to 5 setups of the
+    Windows volume mixer (main volume + every app) and give each a
+    name. Switch by typing [V1] or [Game Mix] in the message box,
+    from Quick actions > Volume mixes, or with USE. FCO does it
+    itself: no Claude usage. Hover a mix name to see its levels.
+  - Auto-switch for voice calls (OFF by default): one mix when a
+    call starts, another when it ends. A call = Discord, Teams, Zoom,
+    Skype, TeamSpeak, Mumble or Slack is using your microphone.
+  - Photos: type [P3] instead of [photo 3] (the old way still works).
+  - Settings > Chat: "Commands without brackets": P3 and V1 work
+    without [ ], and a message that is just a mix name switches to it.
+  - The lightning button is now Quick actions: Quick questions,
+    Quick guides (each guide link in your profile, opens in your
+    browser, or open them all at once) and Volume mixes.
+  - "Open all guide links": person menu and Settings > Profile.
+  - Auto-Claude (Settings > Claude, the installer also asks): FCO
+    starts Claude by itself, hidden in the background, whenever FCO
+    starts, and stops it when FCO closes. No Claude window to keep
+    open. SET UP CLAUDE installs Claude Code and logs you in if
+    needed. Log: helper.log.
+
+1.5.0  (December 8, 2026, included in 1.6.0)
   - The minimize and taller-chat buttons are replaced by a lock button.
     Each click steps: locked > unlocked free form > unlocked fixed
     shape > locked. Unlocked: drag the right or bottom edge to resize.

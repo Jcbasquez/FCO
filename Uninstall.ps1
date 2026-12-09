@@ -10,10 +10,10 @@ $dir = $PSScriptRoot
 $info = $null; try { $info = Get-Content (Join-Path $dir 'install.json') -Raw | ConvertFrom-Json } catch {}
 
 # What FCO puts in its folder. Program files always go; "your data" goes unless you keep it.
-$progFiles = 'FCO.ahk', 'FCO.exe', 'Capture.ps1', 'wait-next.ps1', 'CLAUDE.md', 'README.txt', 'CHANGES.txt',
+$progFiles = 'FCO.ahk', 'FCO.exe', 'Capture.ps1', 'wait-next.ps1', 'ClaudeHelper.ps1', 'SetupClaude.ps1', 'CLAUDE.md', 'README.txt', 'CHANGES.txt',
     'Update.ps1', 'Install.ps1', 'Install.cmd', 'Uninstall.cmd', 'install.json', 'errors.log', 'focus.png',
-    'focus.png.rect', 'focus.txt', 'status.txt', 'reply.txt', 'inbox.txt', 'listening.flag', '.claude'
-$userData = 'profiles', 'history.txt', 'settings.ini', 'position.ini', 'quick-prompts.txt', 'game-notes.md'
+    'focus.png.rect', 'focus.txt', 'status.txt', 'reply.txt', 'inbox.txt', 'listening.flag', '.claude', 'helper.pid', 'helper.log', 'autoclaude.setup', '.seen-inbox', '.seen-shots'
+$userData = 'profiles', 'history.txt', 'settings.ini', 'position.ini', 'quick-prompts.txt', 'game-notes.md', 'mixes.ini'
 
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 # ------------------------------------------------------------------ ask (window)
@@ -53,7 +53,7 @@ $problems = @()
 Get-Process FCO | Where-Object { $_.Path -like "$dir\*" } | Stop-Process -Force
 Get-CimInstance Win32_Process | Where-Object {
     $_.ProcessId -ne $PID -and $_.CommandLine -and (
-        $_.CommandLine -like "*$dir\FCO.ahk*" -or $_.CommandLine -like "*$dir\wait-next.ps1*")
+        $_.CommandLine -like "*$dir\FCO.ahk*" -or $_.CommandLine -like "*$dir\wait-next.ps1*" -or $_.CommandLine -like "*$dir\ClaudeHelper.ps1*")
 } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
 Start-Sleep -Milliseconds 600
 

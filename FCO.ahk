@@ -13,7 +13,7 @@ if !(A_Args.Length && A_Args[1] = "--selftest") {
 OnMessage(0x8123, (*) => (ShowPanel(), 0))         ; another start of FCO asks this one to show itself
 ; VERSION: MAJOR.MINOR.PATCH. PATCH = fixes only, MINOR = new features, MAJOR = big overhaul.
 ; This line is the only place the version lives (the installer and updater read it from here).
-FCO_VERSION := "1.5.0"
+FCO_VERSION := "1.6.0"
 FCO_REPO := "jcbasquez/FCO"                     ; GitHub repo that hosts the releases
 ; ============================================================================================
 ;  Forever Claude Overlay (FCO)  -  a Blizzard-style chat panel for talking to Claude in WoW.
@@ -21,8 +21,9 @@ FCO_REPO := "jcbasquez/FCO"                     ; GitHub repo that hosts the rel
 ;  Scroll Lock light ON  = panel shows (the cursor jumps into the message box, if set).
 ;  Scroll Lock light OFF = panel hides.   Enter = send (keyboard goes back to the game), Esc = cancel.
 ;  Buttons: SEND, CAPTURE (adds a numbered photo to the library), LIBRARY (last 5 photos; click one
-;  to add "[photo #]" to your message), SNAP+ASK (photo + message in one go), COPY (copies the code
-;  block from Claude's last answer, e.g. a macro), QUICK (ready-made questions).
+;  to add "[P#]" to your message), SNAP+ASK (photo + message in one go), COPY (copies the code
+;  block from Claude's last answer, e.g. a macro), QUICK ACTIONS (questions, guide links, volume mixes).
+;  Typed commands FCO runs itself (no Claude usage): [P2] = photo 2, [V1] or [Mix Name] = volume mix.
 ;  Title bar: person = profiles, gear = settings, - = fold, square = tall chat, x = hide.
 ;  In WoW (FCO addon): /fco detect = character data; /fco chat =
 ;  organize chat tabs. /fco detect reloads the UI once; FCO then reads the addon's saved data (WTF\...\SavedVariables\FCO.lua).
@@ -35,7 +36,7 @@ OnError LogError                                   ; errors go to errors.log, ne
 DIR := A_ScriptDir
 F := {status: DIR "\status.txt", reply: DIR "\reply.txt", inbox: DIR "\inbox.txt", hist: DIR "\history.txt"
     , ini: DIR "\settings.ini", pos: DIR "\position.ini", quick: DIR "\quick-prompts.txt"
-    , alive: DIR "\listening.flag", lib: A_Temp "\FCO-captures", profiles: DIR "\profiles"}
+    , alive: DIR "\listening.flag", lib: A_Temp "\FCO-captures", profiles: DIR "\profiles", mixes: DIR "\mixes.ini"}
 if (A_Args.Length && A_Args[1] = "--selftest")       ; a test copy never touches the real photo library
     F.lib .= "-test"
 DirCreate F.profiles
@@ -57,7 +58,8 @@ DEF := Map(
     "CAcc1", "8E1B12", "CAcc2", "3A0805", "CBg1", "1E1410", "CBg2", "0B0806", "CBtn1", "9A1A12", "CBtn2", "480A06",
     "CTrim", "E8C25A", "CGold", "FFD100", "CText", "EADFC4", "CInset", "0B0907", "CFont", "Friz Quadrata TT",
     "CaptureArea", "Full screen", "HideOnCapture", 1, "AutoAttach", 0,
-    "Timestamps", 1, "KeepLines", 300, "Profile", "", "FirstRunDone", 0)
+    "Timestamps", 1, "KeepLines", 300, "Profile", "", "FirstRunDone", 0,
+    "NoBrackets", 0, "AutoCallSwitch", 0, "CallMix", "V2", "NoCallMix", "V1", "AutoClaude", 0)
 CHOICES := Map(
     "Theme", ["Horde", "Alliance", "Neutral", "Arcane", "Custom"],
     "Opacity", [60, 70, 80, 90, 95, 100],
@@ -73,7 +75,8 @@ CHOICES := Map(
     "HistNormal", [100, 150, 200, 250],
     "HistBig", [300, 420, 520],
     "CaptureArea", ["Full screen", "WoW window"],
-    "KeepLines", [100, 300, 1000])
+    "KeepLines", [100, 300, 1000],
+    "CallMix", ["V1", "V2", "V3", "V4", "V5"], "NoCallMix", ["V1", "V2", "V3", "V4", "V5"])
 S := Map()
 for k, v in DEF
     S[k] := IniRead(F.ini, "s", k, v)
@@ -170,7 +173,7 @@ Hint(bHide, "Hide (Scroll Lock off)")
 Hint(bSend, "Send to Claude (Enter)"), Hint(bCap, "Capture: take a photo for the library")
 Hint(bFocus, "Highlighter: drag a box on your screen, Claude focuses there in your next message")
 Hint(bLib, "Photo library: your last 5 photos"), Hint(bSnap, "Snap + ask: take a photo and send it with your message")
-Hint(bCopy, "Copy Claude's macro (or the whole last reply)"), Hint(bQuick, "Quick questions")
+Hint(bCopy, "Copy Claude's macro (or the whole last reply)"), Hint(bQuick, "Quick actions: questions, guide links, volume mixes")
 bProf.OnEvent("Click", (*) => ProfileMenu())
 bSet.OnEvent("Click", (*) => OpenSettings())
 bLock.OnEvent("Click", (*) => CycleSizeMode())
@@ -186,7 +189,7 @@ bQuick.OnEvent("Click", (*) => QuickMenu())
 for c in [bHelp, bProf, bSet, bLock, bHide, bSend, bCap, bFocus, bLib, bSnap, bCopy, bQuick]
     c.OnEvent("DoubleClick", (*) => 0)             ; a fast second click isn't lost as a double-click
 DllCall("uxtheme\SetWindowTheme", "Ptr", hist.Hwnd, "Str", "DarkMode_Explorer", "Ptr", 0)   ; dark scrollbar
-SetCue(inp, "Ask Claude…  try [photo 1]")
+SetCue(inp, "Ask Claude…   [P1] photo · [V1] volume mix")
 
 ApplyLook()
 x := IniRead(F.pos, "pos", "x", A_ScreenWidth - st.W - 20)
@@ -207,6 +210,7 @@ A_TrayMenu.Delete()
 A_TrayMenu.Add("Show panel", (*) => ShowPanel())
 A_TrayMenu.Add("Settings…", (*) => OpenSettings())
 A_TrayMenu.Add("Reset position", (*) => ResetPos())
+A_TrayMenu.Add("Volume mixes…", (*) => OpenSettings("Volume"))
 A_TrayMenu.Add()
 A_TrayMenu.Add("Uninstall FCO…", (*) => UninstallFCO())
 A_TrayMenu.Add("Exit FCO (deletes the photo library)", (*) => ClosePanel())
@@ -254,6 +258,13 @@ for w in [g]
     DllCall("dwmapi\DwmSetWindowAttribute", "Ptr", w.Hwnd, "UInt", 33, "Int*", 3, "UInt", 4)   ; Windows 11: soft rounded corners + shadow
 SetCapsKeys(S["CapsKeys"])
 ApplyShowKey()
+SetTimer CallWatch, 2000                          ; voice-call volume switching (does nothing while it's off)
+if FileExist(DIR "\autoclaude.setup") {            ; the installer asked for auto-Claude
+    SetS("AutoClaude", 1)
+    try FileDelete DIR "\autoclaude.setup"
+}
+if (S["AutoClaude"] && !(A_Args.Length && A_Args[1] = "--selftest"))
+    SetTimer () => (ClaudeAlive() ? 0 : StartHelper(true)), -2000
 if (A_Args.Length && A_Args[1] = "--selftest")       ; takes 2 photos and opens the library
     SetTimer () => (ShowPanel(), Capture(), Capture(), OpenLibrary(), TestMark()), -1500
 else if !S["FirstRunDone"]
@@ -368,12 +379,19 @@ SendChat(withShot := false) {
         inp.Value := ""
         return ClearHistory()
     }
+    text := RunMixCommands(text, &didMix)          ; [V1] / [Game Mix]: switched here, never sent to Claude
+    if (didMix && text = "" && !withShot) {
+        StopTyping()
+        if S["HideAfterSend"] && S["FollowScrollLock"]
+            SetScrollLockState "Off"
+        return
+    }
     if (withShot || S["AutoAttach"]) {
         if st.typing                               ; give the screen back before the picture
             st.typing := false, g.Opt("+E0x08000000"), BackToGame()
         num := Capture()
         if num
-            text := (text = "" ? "Look at this screenshot." : text) " [photo " num "]"
+            text := (text = "" ? "Look at this screenshot." : text) " [P" num "]"
     }
     if (text = "") {
         StopTyping()
@@ -394,11 +412,20 @@ SendChat(withShot := false) {
         SetScrollLockState "Off"
 }
 
-; "[photo 3]" in a message gets the exact file attached for Claude, so it never guesses which picture.
+; "[P3]" (or the old "[photo 3]") in a message gets the exact file attached for Claude, so it never
+; guesses which picture. Claude sees "[photo 3] ... {photo 3 = path}". With "Commands without brackets"
+; on, a plain P3 works too (a plain P9 with no photo #9 is left alone as normal text).
 ResolvePhotos(text, &missing) {
-    refs := "", missing := "", seen := Map(), pos := 1
-    while (pos := RegExMatch(text, "i)\[photo\s*#?\s*(\d+)\]", &m, pos)) {
-        n := m[1] + 0
+    refs := "", missing := "", seen := Map(), out := "", pos := 1
+    pat := "i)\[\s*(?:photo|P)\s*#?\s*(\d+)\s*\]" (S["NoBrackets"] ? "|(?<![\w\[#])P#?(\d+)\b" : "")
+    while (p := RegExMatch(text, pat, &m, pos)) {
+        br := m[1] != "", n := (br ? m[1] : m[2]) + 0
+        out .= SubStr(text, pos, p - pos), pos := p + m.Len
+        if (!br && !FileExist(PhotoPath(n))) {
+            out .= m[0]
+            continue
+        }
+        out .= "[photo " n "]"
         if !seen.Has(n) {
             seen[n] := 1
             if FileExist(PhotoPath(n))
@@ -406,9 +433,8 @@ ResolvePhotos(text, &missing) {
             else
                 missing .= (missing = "" ? "#" : ", #") n
         }
-        pos += m.Len
     }
-    return text refs
+    return out SubStr(text, pos) refs
 }
 
 ToInbox(full, shown := "") {
@@ -424,8 +450,12 @@ ToInbox(full, shown := "") {
         }
     }
     AddHist("You", shown = "" ? full : shown)
-    if !ClaudeAlive()
-        AddHist("Note", "Claude isn't running, so nobody is reading this yet. Click ▶ Start Claude (top right); it will answer once it's up.")
+    if !ClaudeAlive() && !HelperPid() {
+        if S["AutoClaude"] && StartHelper(true)
+            AddHist("Note", "Starting background Claude. It answers in a moment.")
+        else
+            AddHist("Note", "Claude isn't running, so nobody is reading this yet. Click ▶ Start Claude (top right); it will answer once it's up.")
+    }
     SetWaiting(true)
 }
 
@@ -438,7 +468,8 @@ SetWaiting(on) {
 
 UnlockLate() {
     SetWaiting(false)
-    AddHist("Note", "No answer after 4 minutes. Check the Claude window: it may be waiting for you to approve something.")
+    AddHist("Note", HelperPid() ? "No answer after 4 minutes. Background Claude may still be working (big questions take longer); its answer shows up here when it's done."
+        : "No answer after 4 minutes. Check the Claude window: it may be waiting for you to approve something.")
 }
 
 ; ============================================================================================
@@ -722,7 +753,7 @@ PickPhoto(num, *) {
     if !st.typing
         StartTyping()
     cur := RTrim(inp.Value)
-    inp.Value := cur (cur = "" ? "" : " ") "[photo " num "] "
+    inp.Value := cur (cur = "" ? "" : " ") "[P" num "] "
     len := StrLen(inp.Value)
     SendMessage 0xB1, len, len, inp                ; caret to the end
 }
@@ -761,15 +792,74 @@ LoadQuick() {
     return out
 }
 
+; Quick actions: ready-made questions, the profile's guide links (open in your browser), volume mixes.
 QuickMenu() {
-    m := Menu()
+    Amp(t) => StrReplace(t, "&", "&&")
+    q := Menu()
     for p in LoadQuick()
-        m.Add(StrReplace(p, "&", "&&"), QuickPick.Bind(p))
-    m.Add()
-    m.Add("Edit quick questions…", (*) => OpenSettings("Chat"))
+        q.Add(Amp(p), QuickPick.Bind(p))
+    q.Add()
+    q.Add("Edit quick questions…", (*) => OpenSettings("Chat"))
+    gm := Menu(), links := GuideLinks()
+    for i, l in links
+        gm.Add(i "  " Amp(l.label), ((u, *) => OpenGuide(u)).Bind(l.url))
+    if links.Length {
+        gm.Add()
+        gm.Add("Open all " links.Length " guides", (*) => OpenAllGuides())
+    } else
+        gm.Add("(no guide links in " (S["Profile"] = "" ? "a profile" : Amp(S["Profile"])) " yet)", (*) => 0), gm.Disable("1&")
+    gm.Add("Add or edit guide links…", (*) => OpenSettings("Profile"))
+    vm := Menu()
+    loop 5 {
+        mx := LoadMix(A_Index)
+        it := "V" A_Index "  " (mx ? Amp(mx.name) : "(empty)")
+        vm.Add(it, ((n, *) => ApplyMix(n)).Bind(A_Index))
+        if !mx
+            vm.Disable(it)
+    }
+    vm.Add()
+    vm.Add("Save / edit volume mixes…", (*) => OpenSettings("Volume"))
+    m := Menu()
+    m.Add("Quick questions", q)
+    m.Add("Quick guides", gm)
+    m.Add("Volume mixes", vm)
     st.menuOpen := true
     m.Show()
     st.menuOpen := false
+}
+
+; Guide links from the current profile's LINKS: one per line, "https://..." or "Name - https://...".
+GuideLinks() {
+    out := []
+    if (S["Profile"] = "")
+        return out
+    for line in StrSplit(ReadProfile(S["Profile"]).links, "`n", "`r") {
+        if !RegExMatch(line, "i)(https?://\S+|www\.\S+)", &u)
+            continue
+        url := RTrim(u[1], ".,;)"), url := RegExMatch(url, "i)^www\.") ? "https://" url : url
+        lab := Trim(StrReplace(line, u[1]), " `t-–:|•*")
+        if (lab = "")                              ; no name given: show the site and page
+            lab := RegExReplace(RegExReplace(url, "i)^https?://(www\.)?"), "[?#].*$")
+        out.Push({url: url, label: StrLen(lab) > 60 ? SubStr(lab, 1, 57) "…" : lab})
+    }
+    return out
+}
+
+OpenGuide(url) {
+    try Run url                                    ; your default browser
+    catch
+        Tip("Couldn't open " url)
+}
+
+OpenAllGuides() {
+    links := GuideLinks()
+    if !links.Length
+        return Tip(S["Profile"] = "" ? "Pick a profile first (person icon)." : "No guide links in this profile yet. Add them in Settings > Profile.")
+    for l in links {
+        OpenGuide(l.url)
+        Sleep 350                                  ; one tab at a time, in order
+    }
+    Tip("Opened " links.Length " guide" (links.Length > 1 ? "s" : "") " in your browser.")
 }
 
 QuickPick(p, *) {
@@ -842,6 +932,7 @@ ProfileMenu() {
     m.Add("Auto-detect && create new character profile", (*) => StartDetect("new"))
     m.Add("Create new empty profile…", (*) => NewProfile())
     m.Add("Edit links && notes…", (*) => OpenSettings("Profile"))
+    m.Add("Open all guide links", (*) => OpenAllGuides())
     m.Add("Rename this profile…", (*) => RenameProfile())
     m.Add("Delete this profile…", (*) => DeleteProfile())
     st.menuOpen := true
@@ -1575,8 +1666,12 @@ Diamond(gr, cx, cy, r, col) {
 ; ============================================================================================
 ;  Settings window
 ; ============================================================================================
-SETTING_PAGES := ["General", "Look", "Text", "Theme", "Marks", "Capture", "Chat", "Profile", "Ask Claude"]
+SETTING_PAGES := ["General", "Look", "Text", "Theme", "Marks", "Capture", "Chat", "Profile", "Volume", "Claude", "Ask Claude"]
 LABELS := Map(
+    "NoBrackets", "Commands without brackets (P2, V1, Game Mix)",
+    "AutoCallSwitch", "Auto-switch when a voice call starts / ends",
+    "CallMix", "In a call, use", "NoCallMix", "After the call, use",
+    "AutoClaude", "Start Claude in the background with FCO",
     "FollowScrollLock", "Scroll Lock light shows / hides the panel",
     "OnlyOverWoW", "Only show the panel over WoW",
     "TypeOnOpen", "Jump into the message box when it opens",
@@ -1706,18 +1801,19 @@ OpenSettings(page := "General") {
     AddToggle(sg, "Capture", "AutoAttach", cx, y), y += 40
     AddBtn(sg, "Capture", "OPEN PHOTO LIBRARY", cx, y, 200, (*) => (CloseSettings(), OpenLibrary()))
     y += 40
-    Note("Capture", cx, y, 370, 70, "CAPTURE adds a numbered photo (shown top right). The library keeps your last 5; the oldest goes when you take a new one. All photos are deleted when FCO exits. Type [photo 3] in a message, or click a photo in the library, and Claude gets exactly that picture.")
+    Note("Capture", cx, y, 370, 70, "CAPTURE adds a numbered photo (shown top right). The library keeps your last 5; the oldest goes when you take a new one. All photos are deleted when FCO exits. Type [P3] in a message, or click a photo in the library, and Claude gets exactly that picture.")
 
     ; --- Chat ---
     y := cy
     AddToggle(sg, "Chat", "Timestamps", cx, y), y += 30
+    AddToggle(sg, "Chat", "NoBrackets", cx, y), y += 30
     AddCycle(sg, "Chat", "KeepLines", cx, y), y += 36
     AddBtn(sg, "Chat", "CLEAR CHAT HISTORY", cx, y, 200, (*) => ClearHistory())
     y += 40
     Note("Chat", cx, y, 370, 18, "Quick questions (one per line; start with [shot] to add a photo):", GOLD, 9)
     y += 22
-    st.quickEdit := EditBox("Chat", cx, y, 370, 120, StrReplace(Join(LoadQuick()), "`n", "`r`n"))
-    y += 128
+    st.quickEdit := EditBox("Chat", cx, y, 370, 100, StrReplace(Join(LoadQuick()), "`n", "`r`n"))
+    y += 108
     AddBtn(sg, "Chat", "SAVE QUESTIONS", cx, y, 160, (*) => SaveQuick())
 
     ; --- Profile ---
@@ -1738,8 +1834,51 @@ OpenSettings(page := "General") {
     AddBtn(sg, "Profile", "SAVE PROFILE", cx, y, 140, (*) => SaveProfileEdits())
     AddBtn(sg, "Profile", "DETECT CHARACTER", cx + 150, y, 170, (*) => (CloseSettings(), StartDetect("update")))
     y += 38
+    AddBtn(sg, "Profile", "OPEN ALL GUIDE LINKS", cx, y, 200, (*) => OpenAllGuides())
+    Note("Profile", cx + 210, y + 2, 160, 28, "Also in Quick actions > Quick guides (one at a time).")
+    y += 38
     AddCycle(sg, "Profile", "ProfileNames", cx, y), y += 36
     Note("Profile", cx, y, 370, 30, "Chat tabs: type /fco chat in WoW to split your chat into tabs (Channels, Local, Party, Whispers, Loot, General).")
+
+    ; --- Volume (saved Windows volume mixer setups) ---
+    y := cy
+    Note("Volume", cx, y, 370, 58, "SAVE copies your Windows volume mixer right now (main volume + every app) into a slot. Switch with USE, Quick actions, or by typing [V1] or [the mix name] in the message box. Free: Claude isn't asked.", PARCH, 8)
+    y += 62
+    st.mixLbls := Map()
+    loop 5 {
+        n := A_Index
+        sg.SetFont("s10 bold c" GOLD, TFONT)
+        PageAdd("Volume", sg.AddText("x" cx " y" y " w28 h28 BackgroundTrans 0x200", "V" n))
+        sg.SetFont("s9 norm cFFFFFF", TFONT)
+        lb := sg.AddText("x" cx + 30 " y" y " w150 h28 BackgroundTrans 0x200", "")
+        lb.OnEvent("Click", ((k, *) => RenameMix(k)).Bind(n))
+        st.mixLbls[n] := lb, PageAdd("Volume", lb)
+        AddBtn(sg, "Volume", "SAVE", cx + 184, y, 60, ((k, *) => SaveMix(k)).Bind(n))
+        AddBtn(sg, "Volume", "USE", cx + 250, y, 52, ((k, *) => ApplyMix(k)).Bind(n))
+        AddBtn(sg, "Volume", "CLEAR", cx + 308, y, 62, ((k, *) => ClearMix(k)).Bind(n))
+        y += 34
+        MixRow(n)
+    }
+    y += 4
+    AddToggle(sg, "Volume", "AutoCallSwitch", cx, y), y += 30
+    AddCycle(sg, "Volume", "CallMix", cx, y), y += 32
+    AddCycle(sg, "Volume", "NoCallMix", cx, y), y += 34
+    Note("Volume", cx, y, 370, 44, "A call = Discord, Teams, Zoom, Skype, TeamSpeak, Mumble or Slack is using your microphone. Off by default. Click a mix name to rename it.")
+
+    ; --- Claude (advanced: background Claude that starts with FCO) ---
+    y := cy
+    Note("Claude", cx, y, 370, 86, "Auto-Claude: FCO starts Claude by itself, hidden in the background, every time FCO starts, and stops it when FCO closes. No Claude window to keep open and no ▶ Start Claude. It only uses your Claude plan when you send a message. Needs Claude Code installed and logged in once (SET UP does both).", PARCH, 8)
+    y += 90
+    AddToggle(sg, "Claude", "AutoClaude", cx, y), y += 34
+    sg.SetFont("s9 norm cFFFFFF", TFONT)
+    st.acStatus := sg.AddText("x" cx " y" y " w370 h44 BackgroundTrans", "")
+    PageAdd("Claude", st.acStatus)
+    y += 50
+    AddBtn(sg, "Claude", "SET UP CLAUDE", cx, y, 150, (*) => SetupClaude())
+    AddBtn(sg, "Claude", "START NOW", cx + 158, y, 104, (*) => (StartHelper(), SetTimer(HelperStatus, -1500)))
+    AddBtn(sg, "Claude", "STOP", cx + 270, y, 100, (*) => (StopHelper(), HelperStatus()))
+    y += 42
+    Note("Claude", cx, y, 370, 100, "Already run Claude yourself (a Claude window that listens to FCO)? Leave this off: two Claudes would both answer. In background mode Claude can read, write answers, edit FCO and search the web, but can't run other programs on your PC. Its log is helper.log in the FCO folder.")
 
     ; --- Ask Claude ---
     y := cy
@@ -1782,6 +1921,8 @@ ShowPage(page, *) {
     }
     st.curPage := page
     DrawSettingsFrame(page)
+    if (page = "Claude")
+        HelperStatus()
 }
 
 AddToggle(sg, page, key, x, y) {
@@ -1798,7 +1939,7 @@ AddCycle(sg, page, key, x, y) {
     sg.SetFont("s9 norm c" PARCH, TFONT)
     lab := sg.AddText("x" x " y" y " w190 h26 BackgroundTrans 0x200", LABELS[key])
     sg.SetFont("s9 bold cFFFFFF", TFONT)
-    val := sg.AddText("x" x + 226 " y" y " w110 h26 BackgroundTrans Center 0x200", S[key])
+    val := sg.AddText("x" x + 226 " y" y " w110 h26 BackgroundTrans Center 0x200", CycleText(key))
     sg.SetFont("s12 bold c" GOLD, "Segoe UI Symbol")
     dn := sg.AddText("x" x + 196 " y" y " w30 h26 BackgroundTrans Center 0x200", "◂")   ; left arrow = previous / smaller
     up := sg.AddText("x" x + 336 " y" y " w30 h26 BackgroundTrans Center 0x200", "▸")   ; right arrow = next / bigger
@@ -1827,7 +1968,20 @@ ToggleSetting(key, box, *) {
         SetCapsKeys(S[key])
     if (key = "FollowScrollLock" && S[key] && !GetKeyState("ScrollLock", "T"))
         SetScrollLockState "On"                    ; keep the panel visible while you're in settings
+    if (key = "AutoClaude") {
+        if S[key] {
+            if !StartHelper()                      ; not ready yet (no Claude Code): leave the box unticked
+                S[key] := 0, IniWrite(0, F.ini, "s", key), box.Value := "☐", box.Redraw()
+        } else
+            StopHelper()
+        SetTimer HelperStatus, -1500
+        HelperStatus()
+    }
+    if (key = "AutoCallSwitch")
+        Tip(S[key] ? "Auto-switch on: " MixName(S["CallMix"]) " in a call, " MixName(S["NoCallMix"]) " after." : "Auto-switch off.")
 }
+
+CycleText(key) => (key = "CallMix" || key = "NoCallMix") ? MixName(S[key], 13) : S[key]
 
 CycleSetting(key, val, dir, *) {
     list := CHOICES[key], i := 1
@@ -1844,7 +1998,7 @@ CycleSetting(key, val, dir, *) {
         i := Mod(i - 1 + dir + list.Length, list.Length) + 1
     S[key] := list[i]
     IniWrite S[key], F.ini, "s", key
-    val.Value := S[key]
+    val.Value := CycleText(key)
     val.Redraw()
     if (key = "PanelWidth" || key = "HistNormal")         ; picking a size here replaces a dragged size
         st.cw := 0, st.ch := 0, IniWrite(0, F.pos, "pos", "w"), IniWrite(0, F.pos, "pos", "h")
@@ -2020,7 +2174,7 @@ BUTTONS (hover any icon to see its name)
   Picture: photo library, to browse, attach, enlarge or delete photos
   Camera + plane: take a photo and send it with your message
   Copy: copy Claude's macro from the last answer, then paste it in WoW
-  Lightning: ready-made questions
+  Lightning: quick actions (ready-made questions, your guide links, volume mixes)
   Person: character profiles.  Gear: settings.  ?: this guide
   Lock: each click = locked, then unlocked free form, then unlocked fixed shape. Unlocked: drag the right/bottom edge to resize
 
@@ -2031,7 +2185,9 @@ IN WOW (FCO addon)
   It also refreshes by itself every time you log out or /reload.
 
 TIPS
-  Type [photo 2] to attach photo #2.
+  Type [P2] to attach photo #2. Type [V1] (or a mix name like [Game Mix]) to switch your volume mix.
+  Settings > Chat: commands without brackets (P2, V1). Settings > Volume: save mixes, auto-switch in calls.
+  Settings > Claude: start Claude in the background with FCO (no window to keep open).
   Claude reads your profile (character, guide links, notes) with every message.
   Photos are temporary: they are deleted when you exit FCO.
     )", "How FCO works", "Iconi 0x40000"
@@ -2047,6 +2203,8 @@ ClaudeExe() {
 StartClaude() {
     if ClaudeAlive()
         return Tip("Claude is already listening.")
+    if S["AutoClaude"]                             ; auto-Claude is on: (re)start the background one, no window
+        return StartHelper() ? Tip("Starting background Claude…") : 0
     if !ClaudeExe() {
         if (MsgBox("Claude Code isn't installed on this PC. FCO needs it: it's the part that answers you (needs a Claude Pro or Max plan).`n`nOpen the Claude Code page to install it?", "Forever Claude Overlay", "YesNo Icon! 0x40000") = "Yes")
             Run "https://claude.com/claude-code"
@@ -2164,6 +2322,334 @@ LimitClick(*) {
         return
     st.limitBack := false, st.limG.Hide()
     StartClaude()
+}
+
+; ---------------- volume mixes (Windows volume mixer: main volume + each app) ----------------
+; Up to 5 saved mixes in mixes.ini: [V1] Name=Game Mix, Master=80, MasterMute=0, Apps=Wow.exe=100/0|Discord.exe=35/0
+; Talks to Windows' own audio (Core Audio) directly: nothing is sent to any game, no Claude usage.
+GuidBuf(s) {
+    static cache := Map()
+    if !cache.Has(s)
+        cache[s] := Buffer(16), DllCall("ole32\CLSIDFromString", "Str", s, "Ptr", cache[s], "HRESULT")
+    return cache[s]
+}
+AudioEnum() => ComObject("{BCDE0395-E52F-467C-8E3D-C4579291692E}", "{A95664D2-9614-4F35-A746-DE8DB63617E6}")
+
+MasterVol() {                                      ; the main volume of the default playback device
+    ComCall(4, AudioEnum(), "Int", 0, "Int", 0, "Ptr*", &dev := 0)
+    dev := ComValue(13, dev)
+    ComCall(3, dev, "Ptr", GuidBuf("{5CDF2C82-841E-4546-9722-0CF74078229A}"), "UInt", 23, "Ptr", 0, "Ptr*", &ev := 0)
+    return ComValue(13, ev)
+}
+
+; Every app's audio session on every active playback (flow 0) or recording (flow 1) device.
+AudioSessions(flow := 0) {
+    out := []
+    ComCall(3, AudioEnum(), "Int", flow, "UInt", 1, "Ptr*", &col := 0)
+    col := ComValue(13, col)
+    ComCall(3, col, "UInt*", &nd := 0)
+    loop nd {
+        try {
+            ComCall(4, col, "UInt", A_Index - 1, "Ptr*", &dev := 0)
+            dev := ComValue(13, dev)
+            ComCall(3, dev, "Ptr", GuidBuf("{77AA99A0-1BD6-484F-8BC7-2C654C9A9B6F}"), "UInt", 23, "Ptr", 0, "Ptr*", &mgr := 0)
+            mgr := ComValue(13, mgr)
+            ComCall(5, mgr, "Ptr*", &se := 0)
+            se := ComValue(13, se)
+            ComCall(3, se, "Int*", &ns := 0)
+            loop ns {
+                try {
+                    ComCall(4, se, "Int", A_Index - 1, "Ptr*", &ctl := 0)
+                    ctl := ComValue(13, ctl)
+                    c2 := ComObjQuery(ctl, "{bfb7ff88-7239-4fc9-8fa2-07c950be9c6d}")
+                    isSys := ComCall(15, c2, "Int") = 0
+                    ComCall(14, c2, "UInt*", &pid := 0, "Int")
+                    exe := isSys ? "System sounds" : ""
+                    if (!isSys && pid)
+                        try exe := ProcessGetName(pid)
+                    if (exe = "")
+                        continue
+                    ComCall(3, ctl, "Int*", &state := 0)      ; 0 inactive, 1 active (sound flowing), 2 gone
+                    out.Push({exe: exe, state: state, sv: ComObjQuery(ctl, "{87CE5498-68D6-44E5-9215-6DA47EF883D8}")})
+                }
+            }
+        }
+    }
+    return out
+}
+
+MixerSnapshot() {
+    try {
+        ev := MasterVol()
+        ComCall(9, ev, "Float*", &mv := 0), ComCall(15, ev, "Int*", &mm := 0)
+        apps := Map(), apps.CaseSense := false
+        for s in AudioSessions(0) {
+            if (s.state = 2 || apps.Has(s.exe))
+                continue
+            ComCall(4, s.sv, "Float*", &v := 0), ComCall(6, s.sv, "Int*", &mu := 0)
+            apps[s.exe] := {v: Round(v * 100), m: mu ? 1 : 0}
+        }
+        return {master: Round(mv * 100), mute: mm ? 1 : 0, apps: apps}
+    } catch as e {
+        LogError(e, 0)
+        return 0
+    }
+}
+
+LoadMix(n) {
+    sec := "V" n
+    name := IniRead(F.mixes, sec, "Name", "")
+    if (name = "")
+        return 0
+    return {n: n, name: name, master: IniRead(F.mixes, sec, "Master", 50) + 0, mute: IniRead(F.mixes, sec, "MasterMute", 0) + 0
+        , apps: IniRead(F.mixes, sec, "Apps", ""), saved: IniRead(F.mixes, sec, "Saved", "")}
+}
+
+MixApps(s) {                                       ; "Wow.exe=100/0|..." -> Map(exe -> {v, m})
+    out := Map(), out.CaseSense := false
+    for part in StrSplit(s, "|")
+        if RegExMatch(part, "^(.+)=(\d+)/(\d)$", &m)
+            out[m[1]] := {v: m[2] + 0, m: m[3] + 0}
+    return out
+}
+
+MixName(n, maxLen := 0) {                          ; "V2 Discord Call" (or "V2 (empty)")
+    n := RegExReplace(n, "\D") + 0
+    mx := LoadMix(n), t := mx ? mx.name : "(empty)"
+    if (maxLen && StrLen(t) > maxLen)
+        t := SubStr(t, 1, maxLen - 1) "…"
+    return "V" n " " t
+}
+
+MixRow(n) {                                        ; refresh one row on the Volume settings page
+    if !(st.settings && st.HasOwnProp("mixLbls") && st.mixLbls.Has(n))
+        return
+    mx := LoadMix(n), lb := st.mixLbls[n]
+    lb.SetFont(mx ? "c" GOLD : "c8A7A60")
+    SetTxt(lb, mx ? mx.name : "(empty)")
+    tip := "Click to rename"
+    if mx {
+        tip := mx.name "   (saved " mx.saved ")`nMain volume " mx.master "%" (mx.mute ? " (muted)" : "")
+        for exe, a in MixApps(mx.apps)
+            tip .= "`n" RegExReplace(exe, "i)\.exe$") "  " a.v "%" (a.m ? " (muted)" : "")
+        tip .= "`n`nType [V" n "] or [" mx.name "] to use it.  Click the name to rename."
+    }
+    Hint(lb, tip)
+    for k in ["CallMix", "NoCallMix"]
+        if st.cycleVals.Has(k)
+            try SetTxt(st.cycleVals[k], CycleText(k))
+}
+
+BadMixName(name) => RegExMatch(name, "i)^(?:[PV]\s*#?\s*\d+|photo.*|shot|clear.*|profile.*|mark.*)$")
+
+AskMixName(n, cur) {
+    loop {
+        r := InputBox("Name for volume mix V" n " (for example Game Mix or Discord Call).`nType [V" n "] or [name] in FCO's message box to switch to it.", "FCO volume mix V" n, "w380 h160", cur)
+        if (r.Result != "OK")
+            return ""
+        name := Trim(RegExReplace(r.Value, "[\[\]|=\r\n]"))
+        if (name = "")
+            name := "Mix " n
+        if BadMixName(name) {
+            MsgBox("`"" name "`" is a command FCO already uses. Pick another name.", "FCO", "Icon! 0x40000"), cur := name
+            continue
+        }
+        taken := 0
+        loop 5
+            if (A_Index != n && (o := LoadMix(A_Index)) && o.name = name)
+                taken := A_Index
+        if taken {
+            MsgBox("V" taken " is already called `"" name "`". Pick another name.", "FCO", "Icon! 0x40000"), cur := name
+            continue
+        }
+        return name
+    }
+}
+
+SaveMix(n) {
+    old := LoadMix(n)
+    if old && MsgBox("Replace V" n " `"" old.name "`" with your current volume mixer?", "FCO volume mix", "YesNo Icon? 0x40000") != "Yes"
+        return
+    name := AskMixName(n, old ? old.name : "")
+    if (name = "")
+        return
+    snap := MixerSnapshot()
+    if !snap
+        return Tip("Couldn't read the Windows volume mixer. Nothing saved.")
+    apps := ""
+    for exe, a in snap.apps
+        apps .= (apps = "" ? "" : "|") exe "=" a.v "/" a.m
+    sec := "V" n
+    IniWrite name, F.mixes, sec, "Name"
+    IniWrite snap.master, F.mixes, sec, "Master"
+    IniWrite snap.mute, F.mixes, sec, "MasterMute"
+    IniWrite apps, F.mixes, sec, "Apps"
+    IniWrite FormatTime(, "yyyy-MM-dd HH:mm"), F.mixes, sec, "Saved"
+    MixRow(n)
+    Tip("Saved V" n " " name ": main volume " snap.master "% + " snap.apps.Count " app" (snap.apps.Count = 1 ? "" : "s") ".")
+}
+
+RenameMix(n) {
+    mx := LoadMix(n)
+    if !mx
+        return SaveMix(n)                          ; empty slot: clicking the name saves one
+    name := AskMixName(n, mx.name)
+    if (name = "" || name = mx.name)
+        return
+    IniWrite name, F.mixes, "V" n, "Name"
+    MixRow(n)
+}
+
+ClearMix(n) {
+    mx := LoadMix(n)
+    if !mx || MsgBox("Clear V" n " `"" mx.name "`"?", "FCO volume mix", "YesNo Icon? 0x40000") != "Yes"
+        return
+    IniDelete F.mixes, "V" n
+    MixRow(n)
+}
+
+ApplyMix(n, why := "") {
+    n := RegExReplace(n, "\D") + 0
+    mx := LoadMix(n)
+    if !mx {
+        Tip("V" n " is empty. Save it first: Settings > Volume.")
+        return false
+    }
+    want := MixApps(mx.apps), hit := Map(), hit.CaseSense := false
+    try {
+        ev := MasterVol()
+        ComCall(7, ev, "Float", mx.master / 100, "Ptr", 0)
+        ComCall(14, ev, "Int", mx.mute, "Ptr", 0)
+        for s in AudioSessions(0)
+            if (s.state != 2 && want.Has(s.exe)) {
+                a := want[s.exe]
+                ComCall(3, s.sv, "Float", a.v / 100, "Ptr", 0), ComCall(5, s.sv, "Int", a.m, "Ptr", 0)
+                hit[s.exe] := 1
+            }
+    } catch as e {
+        LogError(e, 0)
+        Tip("Couldn't change the Windows volume mixer.")
+        return false
+    }
+    AddHist("Note", "🔊 Volume: V" n " " mx.name (why != "" ? " (" why ")" : "") ". Main " mx.master "%, " hit.Count " of " want.Count " saved apps set (apps that aren't open are skipped).")
+    Tip("🔊 " mx.name)
+    return true
+}
+
+; [V2], [Game Mix] (and with "Commands without brackets": V2 anywhere, or a whole message that is a mix name).
+; Switches the mix and takes the command out of the message; whatever text is left still goes to Claude.
+RunMixCommands(text, &did) {
+    did := false
+    names := Map(), names.CaseSense := false
+    loop 5
+        if (mx := LoadMix(A_Index))
+            names[mx.name] := A_Index
+    if (S["NoBrackets"] && names.Has(Trim(text, " .!"))) {
+        did := ApplyMix(names[Trim(text, " .!")]) || true
+        return ""
+    }
+    pat := "i)\[\s*([^\[\]]{1,40}?)\s*\]" (S["NoBrackets"] ? "|(?<![\w\[#])V#?([1-5])\b" : "")
+    out := "", pos := 1
+    while (p := RegExMatch(text, pat, &m, pos)) {
+        out .= SubStr(text, pos, p - pos), pos := p + m.Len
+        n := 0
+        if (m[1] != "") {
+            if RegExMatch(m[1], "i)^V\s*#?\s*([1-5])$", &v)
+                n := v[1] + 0
+            else if names.Has(m[1])
+                n := names[m[1]]
+        } else
+            n := m[2] + 0
+        if !n {
+            out .= m[0]                            ; not a volume command ([P2], [profile...]): keep it
+            continue
+        }
+        ApplyMix(n), did := true
+    }
+    return did ? Trim(RegExReplace(out SubStr(text, pos), " {2,}", " ")) : text
+}
+
+; Voice calls: an app on the list has an ACTIVE microphone session = you're in a call.
+CallApps() => "|discord.exe|discordptb.exe|discordcanary.exe|teams.exe|ms-teams.exe|zoom.exe|skype.exe|ts3client_win64.exe|teamspeak.exe|mumble.exe|slack.exe|"
+InVoiceCall() {
+    try for s in AudioSessions(1)
+        if (s.state = 1 && InStr(CallApps(), "|" StrLower(s.exe) "|"))
+            return true
+    return false
+}
+
+CallWatch() {
+    static inCall := -1, last := -1, same := 0
+    if !S["AutoCallSwitch"] {
+        inCall := -1, last := -1, same := 0
+        return
+    }
+    now := InVoiceCall()
+    same := now = last ? same + 1 : 1, last := now
+    if (same < 2 || now = inCall)                  ; must hold for 2 checks (about 4 s): no flip-flopping
+        return
+    first := inCall = -1, inCall := now
+    if (first && !now)                             ; FCO just started outside a call: leave the volume alone
+        return
+    ApplyMix(now ? S["CallMix"] : S["NoCallMix"], now ? "voice call started" : "voice call ended")
+}
+
+; ---------------- auto-Claude: a background Claude that starts and stops with FCO ----------------
+HelperPid() {
+    try pid := Trim(FileRead(DIR "\helper.pid"), " `t`r`n")
+    catch
+        return 0
+    try return (IsInteger(pid) && ProcessExist(pid) && ProcessGetName(pid) = "powershell.exe") ? pid + 0 : 0
+    return 0
+}
+
+StartHelper(quiet := false) {
+    if HelperPid()
+        return true
+    if !FileExist(DIR "\ClaudeHelper.ps1") {
+        if !quiet
+            Tip("ClaudeHelper.ps1 is missing from the FCO folder. Update or reinstall FCO.")
+        return false
+    }
+    if !ClaudeExe() {
+        if !quiet && MsgBox("Background Claude needs Claude Code (it's the part that answers you; needs a Claude Pro or Max plan).`n`nSet it up now?", "Forever Claude Overlay", "YesNo Iconi 0x40000") = "Yes"
+            SetupClaude()
+        return false
+    }
+    if ClaudeAlive() {                             ; a Claude window is already listening: don't answer twice
+        if !quiet
+            Tip("A Claude window is already listening to FCO, so background Claude isn't needed right now.")
+        return true
+    }
+    Run 'powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' DIR '\ClaudeHelper.ps1"', DIR, "Hide"
+    return true
+}
+
+StopHelper() {
+    if (pid := HelperPid()) {
+        try for p in ComObjGet("winmgmts:").ExecQuery("SELECT ProcessId FROM Win32_Process WHERE ParentProcessId=" pid)
+            try ProcessClose p.ProcessId           ; the Claude that may be answering right now
+        try ProcessClose pid
+    }
+    try FileDelete DIR "\helper.pid"
+    try FileDelete F.alive                         ; "Claude listening" goes off right away
+}
+
+HelperStatus() {
+    if !(st.settings && st.HasOwnProp("acStatus"))
+        return
+    inst := ClaudeExe()
+    logged := FileExist(EnvGet("USERPROFILE") "\.claude\.credentials.json") || EnvGet("ANTHROPIC_API_KEY") != ""
+    run := HelperPid()
+    t := "Claude Code: " (!inst ? "not installed (press SET UP CLAUDE)" : logged ? "installed, logged in" : "installed, not logged in (press SET UP CLAUDE)")
+       . "`nBackground Claude: " (run ? (ClaudeAlive() ? "running, listening" : "starting…") : ClaudeAlive() ? "not needed (a Claude window is listening)" : "stopped")
+    try SetTxt(st.acStatus, t)
+}
+
+SetupClaude() {
+    if !FileExist(DIR "\SetupClaude.ps1")
+        return Tip("SetupClaude.ps1 is missing from the FCO folder. Update or reinstall FCO.")
+    Run 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "' DIR '\SetupClaude.ps1"', DIR
 }
 
 ; ---------------- updates (free, from GitHub Releases; costs no Claude usage) ----------------

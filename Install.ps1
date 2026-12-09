@@ -1,10 +1,10 @@
 # Forever Claude Overlay (FCO) installer for Windows 10/11.
 # Run Install.cmd (double-click). Asks where to install, finds World of Warcraft, installs the
 # FCO addon, makes FCO.exe and shortcuts, and registers an uninstaller in Windows "Apps".
-# Quiet mode for scripts:  Install.ps1 -Quiet [-InstallDir path] [-WowFlavors "path1;path2"] [-NoDesktop] [-Startup] [-NoLaunch]
+# Quiet mode for scripts:  Install.ps1 -Quiet [-InstallDir path] [-WowFlavors "path1;path2"] [-NoDesktop] [-Startup] [-NoLaunch] [-AutoClaude]
 param(
     [switch]$Quiet, [string]$InstallDir = "", [string]$WowFlavors = "",
-    [switch]$NoDesktop, [switch]$NoStartMenu, [switch]$Startup, [switch]$NoLaunch, [switch]$NoListenerShortcut
+    [switch]$NoDesktop, [switch]$NoStartMenu, [switch]$Startup, [switch]$NoLaunch, [switch]$NoListenerShortcut, [switch]$AutoClaude
 )
 $ErrorActionPreference = 'Stop'
 $src = $PSScriptRoot
@@ -39,7 +39,7 @@ $os = [Environment]::OSVersion.Version
 if ($os.Major -lt 10) { Fail 'FCO needs Windows 10 or 11.' }
 Say "Windows $($os.Major) build $($os.Build): OK" Green
 if ($PSVersionTable.PSVersion.Major -lt 5) { Fail 'FCO needs Windows PowerShell 5.1 or newer.' }
-foreach ($f in 'FCO.ahk', 'Capture.ps1', 'wait-next.ps1', 'CLAUDE.md', 'Uninstall.ps1', 'addon\FCO\FCO.toc', 'addon\FCO\FCO.lua') {
+foreach ($f in 'FCO.ahk', 'Capture.ps1', 'wait-next.ps1', 'ClaudeHelper.ps1', 'SetupClaude.ps1', 'CLAUDE.md', 'Uninstall.ps1', 'addon\FCO\FCO.toc', 'addon\FCO\FCO.lua') {
     if (-not (Test-Path (Join-Path $src $f))) { Fail "Setup files are missing ($f). Unzip the whole FCO package first, then run Install.cmd again." }
 }
 
@@ -160,7 +160,16 @@ else {
         else { Say 'Claude Code did not install. You can install it later from https://claude.com/claude-code' DarkYellow }
     }
 }
-$optListener = if ($NoListenerShortcut) { $false } elseif ($claude) { YesNo 'Make a "FCO - Start Claude" shortcut (opens Claude ready to answer the overlay)?' $true } else { $false }
+$optAuto = $false
+if ($AutoClaude) { $optAuto = $true }
+elseif ($claude -and -not $Quiet) {
+    Say ''
+    Say 'Auto-Claude activator (recommended): FCO starts Claude by itself, hidden in the background, every time FCO' White
+    Say 'starts, and stops it when FCO closes. No Claude window to keep open, FCO can always answer.'
+    Say 'It only uses your Claude plan when you send a message. Change it any time: FCO > Settings > Claude.'
+    $optAuto = YesNo 'Install the auto-Claude activator?' $true
+}
+$optListener = if ($NoListenerShortcut -or $optAuto) { $false } elseif ($claude) { YesNo 'Make a "FCO - Start Claude" shortcut (opens Claude ready to answer the overlay)?' $true } else { $false }
 $fontOk = (Test-Path "$env:WINDIR\Fonts\FRIZQT__.TTF") -or (Test-Path "$env:LOCALAPPDATA\Microsoft\Windows\Fonts\FRIZQT__.TTF")
 if (-not $fontOk) { Say 'Tip: FCO uses the Friz Quadrata font (WoW''s UI font) if you have it installed; otherwise Windows picks a similar font.' DarkGray }
 
@@ -169,13 +178,14 @@ Head 'Ready to install'
 Say "  Program folder : $dir" White
 Say ("  WoW addon into : " + $(if ($chosen) { ($chosen | ForEach-Object { Join-Path $_ 'Interface\AddOns\FCO' }) -join "`n                   " } else { '(skip)' })) White
 Say "  Shortcuts      : desktop=$optDesktop  start menu=$optStart  start with Windows=$optBoot  Claude shortcut=$optListener" White
+Say "  Auto-Claude    : $optAuto" White
 if (-not (YesNo 'Install now?' $true)) { Fail 'Setup cancelled. Nothing was changed.' }
 
 # ---------------------------------------------------------------- 6. install
 $ver = if ((Get-Content (Join-Path $src 'FCO.ahk') -Raw) -match 'FCO_VERSION := "([\d.]+)"') { $Matches[1] } else { '0.0.0' }
 Head 'Installing'
 Get-Process FCO -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$dir*" } | Stop-Process -Force
-foreach ($f in 'FCO.ahk', 'Capture.ps1', 'wait-next.ps1', 'CLAUDE.md', 'Uninstall.ps1', 'README.txt', 'CHANGES.txt', 'Update.ps1', 'Install.ps1', 'Install.cmd', 'Uninstall.cmd', 'game-notes.md') {
+foreach ($f in 'FCO.ahk', 'Capture.ps1', 'wait-next.ps1', 'ClaudeHelper.ps1', 'SetupClaude.ps1', 'CLAUDE.md', 'Uninstall.ps1', 'README.txt', 'CHANGES.txt', 'Update.ps1', 'Install.ps1', 'Install.cmd', 'Uninstall.cmd', 'game-notes.md') {
     if ($f -eq 'game-notes.md' -and (Test-Path (Join-Path $dir $f))) { continue }   # keep Claude's research on reinstall
     if (Test-Path (Join-Path $src $f)) { Copy-Item (Join-Path $src $f) $dir -Force }
 }
@@ -219,6 +229,15 @@ if ($optListener) {
     $links += $p
 }
 
+if ($optAuto) {
+    [IO.File]::WriteAllText((Join-Path $dir 'autoclaude.setup'), 'on')   # FCO turns Settings > Claude on at its next start
+    Say 'Auto-Claude activator installed.' Green
+    if (-not $Quiet -and -not (Test-Path (Join-Path $env:USERPROFILE '.claude\.credentials.json'))) {
+        Say 'Claude Code needs you to log in once. It opens in this window now.' Cyan
+        & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $dir 'SetupClaude.ps1') -FromInstaller
+    }
+}
+
 # record what was installed (the uninstaller reads this)
 @{ dir = $dir; addons = $addons; links = $links; version = $ver; installed = (Get-Date).ToString('s') } | ConvertTo-Json | Set-Content (Join-Path $dir 'install.json') -Encoding UTF8
 $reg = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\FCO'
@@ -238,8 +257,12 @@ Say 'Registered in Windows Settings > Apps (for uninstalling).' Green
 Head 'Done!'
 Say 'How to use it:' White
 Say '  1. Start "Forever Claude Overlay". Press Scroll Lock to show / hide it (another key can be picked in its settings).'
-Say '  2. If it says "Start Claude" (top right), click it: it starts Claude for you. Keep that Claude window open (minimized is fine).'
-Say '     The first time, Claude asks you to trust the FCO folder: choose Yes.'
+if ($optAuto) {
+    Say '  2. Claude starts by itself in the background whenever FCO starts (top right shows "Claude listening").'
+} else {
+    Say '  2. If it says "Start Claude" (top right), click it: it starts Claude for you. Keep that Claude window open (minimized is fine).'
+    Say '     The first time, Claude asks you to trust the FCO folder: choose Yes. (Or turn on auto-Claude: Settings > Claude.)'
+}
 Say '  3. In WoW: /reload, then /fco detect and click Yes (your character becomes a profile). /fco chat = chat tabs.'
 Say "  Program folder: $dir"
 if (-not $Quiet) { Start-Process notepad.exe """$dir\README.txt""" }   # the setup guide + manual
