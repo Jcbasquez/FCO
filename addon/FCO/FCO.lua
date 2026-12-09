@@ -10,6 +10,10 @@ FCODB = FCODB or {}
 
 local function try(f, ...) local ok, a, b, c, d, e = pcall(f, ...); if ok then return a, b, c, d, e end end
 local function say(msg) DEFAULT_CHAT_FRAME:AddMessage("|cffffd100FCO:|r " .. msg) end
+-- newer game versions moved these into C_Item / C_Spell
+local GetItemInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+local GetDetailedItemLevelInfo = (C_Item and C_Item.GetDetailedItemLevelInfo) or GetDetailedItemLevelInfo
+local GetSpellInfo = GetSpellInfo or (C_Spell and C_Spell.GetSpellName)
 local function clean(s) return (tostring(s or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("[\r\n]+", " / ")) end
 
 ---------------------------------------------------------------------------------------------
@@ -97,6 +101,7 @@ local function BuildReport()
       local link = GetInventoryItemLink("player", s)
       if link then
         local _, _, q, ilvl = try(GetItemInfo, link)
+        q = q or try(GetInventoryItemQuality, "player", s)
         local d = try(GetDetailedItemLevelInfo, link)
         local istr = link:match("item:([%-%d:]+)") or "?"
         istr = istr:gsub(":+$", "")

@@ -2,7 +2,7 @@
 #SingleInstance Force
 ; VERSION: MAJOR.MINOR.PATCH. PATCH = fixes only, MINOR = new features, MAJOR = big overhaul.
 ; This line is the only place the version lives (the installer and updater read it from here).
-FCO_VERSION := "1.2.0"
+FCO_VERSION := "1.3.0"
 FCO_REPO := "jcbasquez/FCO"                     ; GitHub repo that hosts the releases
 ; ============================================================================================
 ;  Forever Claude Overlay (FCO)  -  a Blizzard-style chat panel for talking to Claude in WoW.
@@ -25,9 +25,10 @@ DIR := A_ScriptDir
 F := {status: DIR "\status.txt", reply: DIR "\reply.txt", inbox: DIR "\inbox.txt", hist: DIR "\history.txt"
     , ini: DIR "\settings.ini", pos: DIR "\position.ini", quick: DIR "\quick-prompts.txt"
     , alive: DIR "\listening.flag", lib: A_Temp "\FCO-captures", profiles: DIR "\profiles"}
+if (A_Args.Length && A_Args[1] = "--selftest")       ; a test copy never touches the real photo library
+    F.lib .= "-test"
 DirCreate F.profiles
-try DirDelete F.lib, true                          ; photos left over from a crash
-DirCreate F.lib
+DirCreate F.lib                                    ; photos still here at start = FCO crashed: RecoverLibrary() brings them back
 OnExit (*) => (CleanupLib(), 0)                    ; photos are temporary: gone when FCO exits
 for fl in [F.inbox, F.status, F.reply]
     if !FileExist(fl)
@@ -36,6 +37,8 @@ for fl in [F.inbox, F.status, F.reply]
 ; ---------------- settings ----------------
 DEF := Map(
     "FollowScrollLock", 1, "OnlyOverWoW", 0, "TypeOnOpen", 1, "HideAfterSend", 0, "PopOnReply", 1, "FadeIdle", 1, "CheckUpdates", 1, "SkipVersion", "", "LastVersion", "", "LastCharTime", 0, "ProfileNames", "Full name",
+    "MarkColor", "3CFF7A", "MarkOpacity", 90, "MarkGlow", 1, "MarkGlowSize", 3, "MarkFont", 10, "MarkTime", 60,
+    "MarkEnd", "Fade out", "MarkThick", 3,
     "LockPos", 0, "CapsKeys", 0, "ShowKey", "Scroll Lock",
     "Theme", "Horde", "Opacity", 95, "Scale", "Normal", "Font", "Friz Quadrata TT", "FontSize", 10,
     "HistNormal", 150, "HistBig", 420, "PanelWidth", 410, "LibSize", "Medium",
@@ -51,6 +54,8 @@ CHOICES := Map(
     "PanelWidth", [360, 410, 480, 560, 640],
     "LibSize", ["Small", "Medium", "Large", "Huge"],
     "ProfileNames", ["Full name", "First name"],
+    "MarkOpacity", [100, 90, 80, 70, 60, 50, 40], "MarkGlowSize", [1, 2, 3, 4, 5], "MarkFont", [8, 9, 10, 11, 12, 14, 16, 18],
+    "MarkTime", [10, 20, 30, 60, 120, 300], "MarkEnd", ["Fade out", "Wipe away", "Instant"], "MarkThick", [2, 3, 4, 5, 6],
     "ShowKey", ["Scroll Lock", "Ctrl + ``", "Ctrl + Space", "Alt + Z", "F12"],
     "UniSize", [9, 10, 11, 12, 13, 14, 16],
     "FontSize", [9, 10, 11, 12, 13],
@@ -74,7 +79,7 @@ if !FileExist(F.quick)
 
 st := {collapsed: false, big: IniRead(F.pos, "pos", "big", 0) + 0, shown: false, typing: false, waiting: false
     , capturing: false, menuOpen: false, popup: false, lastReply: "", unread: false, stamps: Map()
-    , prevWin: 0, connT: "", histText: "", W: 410, H: 300, settings: 0, typeAt: 0, limitUntil: "", limitBack: false, limG: 0, marks: []
+    , prevWin: 0, connT: "", histText: "", W: 410, H: 300, settings: 0, typeAt: 0, limitUntil: "", limitBack: false, limG: 0, marks: [], markStep: 0
     , photoNum: 0, photos: [], lib: 0, libBg: 0, detectMode: "", libIdx: 1, libW: 0, libH: 0, libPic: 0, libBadge: 0, libCount: 0}
 
 ; ---------------- the panel ----------------
@@ -200,6 +205,7 @@ SetTimer CheckFiles, 400
 SetTimer Follow, 120
 SetTimer UpdateConn, 600
 SetTimer FadeTick, 50
+RecoverLibrary()
 SetTimer RenameForNaming, -800                    ; profile names follow Settings > Profile > Profile names
 SetTimer CharWatch, 3000                          ; character data saved by the WoW addon (one timer only:
                                                   ; a 2nd SetTimer on the same function would replace this one)
@@ -209,7 +215,7 @@ for w in [g]
 SetCapsKeys(S["CapsKeys"])
 ApplyShowKey()
 if (A_Args.Length && A_Args[1] = "--selftest")       ; takes 2 photos and opens the library
-    SetTimer () => (Capture(), Capture(), OpenLibrary()), -1500
+    SetTimer () => (ShowPanel(), Capture(), Capture(), OpenLibrary(), TestMark()), -1500
 else if !S["FirstRunDone"]
     SetTimer FirstRun, -1200
 else if S["CheckUpdates"]
@@ -318,6 +324,10 @@ SendChat(withShot := false) {
     if Limited()
         return Tip("Claude is out of usage until " FormatTime(st.limitUntil, "h:mm tt") ". Your text is kept.")
     text := Trim(StrReplace(StrReplace(inp.Value, "`r"), "`n", " "))
+    if RegExMatch(text, "i)^/?clear( (the )?chat)?$") {   ; handled by FCO itself: no Claude usage
+        inp.Value := ""
+        return ClearHistory()
+    }
     if (withShot || S["AutoAttach"]) {
         if st.typing                               ; give the screen back before the picture
             st.typing := false, g.Opt("+E0x08000000"), BackToGame()
@@ -450,6 +460,9 @@ OpenLibrary() {
     st.libPic.OnEvent("Click", (*) => PickPhoto(CurPhoto()))
     st.libPic.OnEvent("DoubleClick", (*) => Enlarge(CurPhoto()))
     lg.SetFont("s11 bold cFFFFFF", TFONT)
+    lg.SetFont("s9 norm cFFFFFF", "Segoe UI")
+    st.libTime := lg.AddText("x" pad + 8 " y" tH + 10 + ih - 32 " w280 h24 0x200 Background000000", "")
+    lg.SetFont("s11 bold cFFFFFF", TFONT)
     st.libBadge := lg.AddText("x" pad + iw - 62 " y" tH + 16 " w54 h24 Center 0x200 Background8E1B12", "")
     y := tH + 10 + ih + 10
     lg.SetFont("s13 norm c" GOLD, ICONF)
@@ -504,6 +517,10 @@ LibShow() {
     n := CurPhoto()
     st.libPic.Value := "*w" st.libW " *h" st.libH " " PhotoPath(n)
     st.libBadge.Value := "#" n
+    try {
+        tk := FileGetTime(PhotoPath(n), "M"), ago := DateDiff(A_Now, tk, "Minutes")
+        SetTxt(st.libTime, "  Taken " FormatTime(tk, "h:mm tt") "  ·  " (ago < 1 ? "just now" : ago < 60 ? ago " min ago" : ago // 60 " h " Mod(ago, 60) " min ago"))
+    }
     Hint(st.libAdd, "Attach photo #" n " to your message"), Hint(st.libDel, "Delete photo #" n), Hint(st.libOpen, "Enlarge photo #" n)
     SetTxt(st.libCount, "(" st.libIdx "/" st.photos.Length ")")
 }
@@ -939,7 +956,7 @@ ShowHistory() {
         return
     c := st.chat, fs2 := c.size * 2
     rtf := "{\rtf1\ansi\deff0{\fonttbl{\f0 " RtfEsc(c.font) ";}{\f1 Consolas;}}{\colortbl `;"
-        . RtfCol(c.color) RtfCol(GOLD) RtfCol("E8926A") RtfCol(Mix(c.color, c.bg, 0.45)) RtfCol("A6D8FF") RtfCol(Mix("000000", c.bg, 0.45)) "}"
+        . RtfCol(c.color) RtfCol(GOLD) RtfCol("E8926A") RtfCol(Mix(c.color, c.bg, 0.45)) RtfCol("A6D8FF") RtfCol(Mix("000000", c.bg, 0.45)) RtfCol("FFD866") "}"
         . "\f0\fs" fs2 "\cf1 "
     code := false
     for line in StrSplit(StrReplace(st.histText, "`r"), "`n") {
@@ -956,16 +973,27 @@ ShowHistory() {
         if RegExMatch(line, "^(?:» |\s+· )?(\[\d\d:\d\d\] )?(You|Claude|Note|Guide): ?(.*)$", &m) {
             col := m[2] = "You" ? 2 : m[2] = "Claude" ? 3 : 4
             ts := m[1] != "" ? "\cf4\fs" (fs2 - 4) " " RtfEsc(Trim(m[1], "[] ")) "  \fs" fs2 : ""
-            body := m[2] = "Note" ? "\i\cf4 " RtfEsc(m[3]) "\i0" : "\cf1 " RtfEsc(m[3])
+            body := m[2] = "Note" ? "\i\cf4 " RtfEsc(m[3]) "\i0" : "\cf1 " Md(RtfEsc(m[3]))
             rtf .= "\pard\sb" Round(c.size * 16) "\sa0\sl276\slmult1 " ts "\b\cf" col " " m[2] "\b0   " body "\cf1\par "
-        } else
-            rtf .= "\pard\sb40\sa0\sl276\slmult1\cf1 " RtfEsc(line) "\par "
+        } else if RegExMatch(line, "^\s*[-•*]\s+(.*)$", &bm)                ; bullet
+            rtf .= "\pard\li340\fi-200\sb30\sa0\sl276\slmult1\b\cf3 \u8226?\b0\cf1   " Md(RtfEsc(bm[1])) "\par "
+        else if RegExMatch(line, "^\s*(\d+)[.)]\s+(.*)$", &nm)             ; numbered step
+            rtf .= "\pard\li340\fi-260\sb50\sa0\sl276\slmult1\b\cf3 " nm[1] ".\b0\cf1  " Md(RtfEsc(nm[2])) "\par "
+        else if RegExMatch(line, "^[^:]{2,48}:$")                          ; short heading
+            rtf .= "\pard\sb100\sa0\sl276\slmult1\b\cf7 " RtfEsc(line) "\b0\cf1\par "
+        else
+            rtf .= "\pard\sb40\sa0\sl276\slmult1\cf1 " Md(RtfEsc(line)) "\par "
     }
     rtf .= "}"
     buf := Buffer(StrPut(rtf, "CP0")), StrPut(rtf, buf, "CP0")
     stx := Buffer(8, 0)                            ; SETTEXTEX: replace all, default code page
     SendMessage 0x461, stx.Ptr, buf.Ptr, hist      ; EM_SETTEXTEX
     SendMessage 0x115, 7, 0, hist                  ; scroll to the newest message
+}
+
+Md(s) {                                            ; **bold** = gold bold, `code` = code font
+    s := RegExReplace(s, "\*\*(.+?)\*\*", "\b\cf7 $1\cf1\b0 ")
+    return RegExReplace(s, "``([^``]+)``", "\f1\cf5 $1\f0\cf1 ")
 }
 
 RtfEsc(s) {
@@ -1057,7 +1085,7 @@ ApplyLook() {
     gem.SetFont("s" Round(10 * sc) " bold", "Segoe UI Symbol")
     for c in [bHelp, bProf, bSet, bFold, bBig, bHide]
         c.SetFont("s" Round(10 * sc) " norm c" GOLD, ICONF)
-    statusTxt.SetFont("s" fs " norm c" fc, fnt)
+    statusTxt.SetFont("s" fs " bold cFFFFFF", S["Universal"] ? S["UniFont"] : TFONT)
     connTxt.SetFont("s" Round(8 * sc) " norm", TFONT)
     profTxt.SetFont("s" Round(8 * sc) " norm c" GOLD, TFONT)
     st.chat := {font: fnt, size: fs, color: fc, bg: fb}
@@ -1094,10 +1122,11 @@ Layout() {
             c.Visible := false
     } else {
         y := tH + Z(8)
-        statusTxt.Move(pad, y, W - 2 * pad - Z(130), Z(36))
-        connTxt.Move(W - pad - Z(128), y, Z(128), Z(17))
-        profTxt.Move(W - pad - Z(128), y + Z(18), Z(128), Z(17))
-        y += Z(40)
+        boxes.Push([pad, y, W - 2 * pad, Z(48), "banner"])       ; status banner: Claude's one-line summary
+        statusTxt.Move(pad + Z(14), y + Z(4), W - 2 * pad - Z(152), Z(40))
+        connTxt.Move(W - pad - Z(134), y + Z(6), Z(126), Z(17))
+        profTxt.Move(W - pad - Z(134), y + Z(25), Z(126), Z(17))
+        y += Z(56)
         hh := Z(st.big ? S["HistBig"] : S["HistNormal"])
         boxes.Push([pad, y, W - 2 * pad, hh])
         hist.Move(pad + 3, y + 3, W - 2 * pad - 6, hh - 6)
@@ -1203,6 +1232,15 @@ DrawFrame(W, H, tH, boxes, buttons, T, hov := 0) {
     Ln(gr, Dk(T.trim, 0.86), 4, tH + 1, W - 5, tH + 1)
     Ln(gr, Dk(T.trim, 0.39), 4, tH + 2, W - 5, tH + 2)
     for b in boxes {                                            ; sunken boxes
+        if (b.Length >= 5) {                                    ; the status banner: theme color, gold edge
+            Grad(gr, b[1], b[2], b[3], b[4], Dk(T.acc1, 0.62), Dk(T.acc2, 0.55))
+            Hatch(gr, b[1], b[2], b[3], b[4], 6, 0x10FFFFFF)
+            Fill(gr, b[1], b[2], 4, b[4], T.trim)
+            Box(gr, 0xFF000000, b[1], b[2], b[3] - 1, b[4] - 1)
+            Box(gr, Dk(T.trim, 0.7), b[1] - 1, b[2] - 1, b[3] + 1, b[4] + 1)
+            Ln(gr, 0x40FFFFFF, b[1] + 5, b[2] + 1, b[1] + b[3] - 2, b[2] + 1)
+            continue
+        }
         Fill(gr, b[1], b[2], b[3], b[4], Argb(T.inset))
         Box(gr, 0xFF000000, b[1], b[2], b[3] - 1, b[4] - 1)
         Box(gr, Dk(T.trim, 0.47), b[1] - 1, b[2] - 1, b[3] + 1, b[4] + 1)
@@ -1270,7 +1308,7 @@ Diamond(gr, cx, cy, r, col) {
 ; ============================================================================================
 ;  Settings window
 ; ============================================================================================
-SETTING_PAGES := ["General", "Look", "Text", "Theme", "Capture", "Chat", "Profile", "Ask Claude"]
+SETTING_PAGES := ["General", "Look", "Text", "Theme", "Marks", "Capture", "Chat", "Profile", "Ask Claude"]
 LABELS := Map(
     "FollowScrollLock", "Scroll Lock light shows / hides the panel",
     "OnlyOverWoW", "Only show the panel over WoW",
@@ -1281,6 +1319,9 @@ LABELS := Map(
     "FadeIdle", "Fade when not in use (full again on mouse-over)",
     "CheckUpdates", "Check for updates when FCO starts",
     "ProfileNames", "Profile names (Full = Name Realm)",
+    "MarkOpacity", "Opacity %", "MarkGlow", "Glow around the mark", "MarkGlowSize", "Glow strength (1-5)",
+    "MarkFont", "Label text size", "MarkTime", "Stays on screen (seconds)", "MarkEnd", "How it disappears",
+    "MarkThick", "Line thickness",
     "CapsKeys", "Home-key shortcuts (Home + C / Enter / H / M)", "ShowKey", "Show / hide key",
     "Theme", "Theme", "Opacity", "Opacity %", "Scale", "Overall size", "FontSize", "Text size (theme mode)",
     "PanelWidth", "Panel width", "LibSize", "Photo library size", "UniSize", "Text size",
@@ -1379,6 +1420,17 @@ OpenSettings(page := "General") {
     st.cFontLbl := sg.AddText("x" cx " y" y " w200 h26 BackgroundTrans 0x200", "Title font: " S["CFont"])
     PageAdd("Theme", st.cFontLbl)
     AddBtn(sg, "Theme", "CHOOSE FONT", cx + 206, y, 164, (*) => ChooseThemeFont())
+
+    ; --- Marks (Claude's on-screen highlights) ---
+    y := cy
+    Note("Marks", cx, y, 370, 34, "When Claude answers about a photo, it can mark the spot on your screen. Only a picture on top: nothing is sent to WoW.", PARCH, 8)
+    y += 38
+    AddSwatch(sg, "Marks", "MarkColor", "Mark color", cx, y), y += 32
+    AddToggle(sg, "Marks", "MarkGlow", cx, y), y += 30
+    for k in ["MarkGlowSize", "MarkOpacity", "MarkThick", "MarkFont", "MarkTime", "MarkEnd"]
+        AddCycle(sg, "Marks", k, cx, y), y += 32
+    y += 6
+    AddBtn(sg, "Marks", "SHOW A TEST MARK", cx, y, 200, (*) => TestMark())
 
     ; --- Capture ---
     y := cy
@@ -1924,34 +1976,121 @@ ShowMarks(&text) {
     if !n
         return
     text := Trim(RegExReplace(text, "i)[ \t]*\[mark\s+\d+\s*:[^\]]*\]"), " `n")
-    text .= "`n(Marked " n " spot" (n > 1 ? "s" : "") " on your screen in green. They disappear in 60 seconds.)"
-    SetTimer ClearMarks, -60000
+    text .= "`n(Marked " n " spot" (n > 1 ? "s" : "") " on your screen. They go away after " S["MarkTime"] " seconds; change marks in Settings > Marks.)"
+    SetTimer EndMarks, -(S["MarkTime"] * 1000)
 }
 
+; A mark is a see-through window drawn with real transparency: soft glow, lines, label.
 DrawMark(x, y, w, h, label) {
-    t := 3, pad := 4, col := "3CFF7A"
-    mg := Gui("+AlwaysOnTop -Caption +ToolWindow +E0x20 +E0x08000000", "FCO Mark")
-    mg.BackColor := "010101", mg.MarginX := 0, mg.MarginY := 0
-    lh := 0, lw := 0
-    if (label != "") {
-        mg.SetFont("s10 bold c000000", "Segoe UI")
-        lab := mg.AddText("x0 y0 Background" col " 0x200", " " label " ")
-        lab.GetPos(,, &lw, &lh0), lh := lh0 + 2
+    GdipStart()
+    col := Integer("0x" S["MarkColor"]) & 0xFFFFFF
+    th := S["MarkThick"] + 0, gl := S["MarkGlow"] ? (S["MarkGlowSize"] + 0) * 4 : 0, pad := 3, fs := S["MarkFont"] + 0
+    lw := 0, lh := 0
+    if (label != "")
+        lw := TextWidth(label, fs, "Segoe UI", true) + 16, lh := Round(fs * 2.1)
+    m := gl + th + pad
+    BW := w + 2 * m, BH := h + 2 * m, winW := Max(BW, gl + lw + 2), winH := BH + lh
+    hdc := DllCall("CreateCompatibleDC", "Ptr", 0, "Ptr")
+    bi := Buffer(40, 0), NumPut("UInt", 40, "Int", winW, "Int", -winH, "UShort", 1, "UShort", 32, bi)
+    hbm := DllCall("CreateDIBSection", "Ptr", hdc, "Ptr", bi, "UInt", 0, "Ptr*", &bits := 0, "Ptr", 0, "UInt", 0, "Ptr")
+    obm := DllCall("SelectObject", "Ptr", hdc, "Ptr", hbm, "Ptr")
+    DllCall("gdiplus\GdipCreateFromHDC", "Ptr", hdc, "Ptr*", &gr := 0)
+    DllCall("gdiplus\GdipSetTextRenderingHint", "Ptr", gr, "Int", 4)
+    by := lh
+    loop gl {                                      ; glow: soft rings, outside and inside the lines
+        i := A_Index, a := Round(120 * ((gl - i + 1) / gl) ** 2)
+        Box(gr, (a << 24) | col, gl - i, by + gl - i, BW - 2 * (gl - i) - 1, BH - 2 * (gl - i) - 1)
+        Box(gr, ((a // 2) << 24) | col, gl + th + i - 1, by + gl + th + i - 1, BW - 2 * (gl + th + i - 1) - 1, BH - 2 * (gl + th + i - 1) - 1)
     }
-    BW := w + 2 * (t + pad), BH := h + 2 * (t + pad)
-    for r in [[0, lh, BW, t], [0, lh + BH - t, BW, t], [0, lh, t, BH], [BW - t, lh, t, BH]]
-        mg.AddText("x" r[1] " y" r[2] " w" r[3] " h" r[4] " Background" col)
-    mg.Show("x" x - t - pad " y" Max(0, y - t - pad - lh) " w" Max(BW, lw) " h" BH + lh " NoActivate")
-    WinSetTransColor "010101", mg
-    st.marks.Push(mg)
+    loop th                                        ; the line itself
+        k := A_Index - 1, Box(gr, 0xFF000000 | col, gl + k, by + gl + k, BW - 2 * (gl + k) - 1, BH - 2 * (gl + k) - 1)
+    if (label != "") {
+        Fill(gr, gl, 0, lw, lh - 2, 0xF0000000 | col)
+        lum := ((col >> 16) & 255) * 0.3 + ((col >> 8) & 255) * 0.59 + (col & 255) * 0.11
+        DllCall("gdiplus\GdipCreateFontFamilyFromName", "WStr", "Segoe UI", "Ptr", 0, "Ptr*", &ff := 0)
+        DllCall("gdiplus\GdipCreateFont", "Ptr", ff, "Float", fs, "Int", 1, "Int", 3, "Ptr*", &fnt := 0)
+        DllCall("gdiplus\GdipCreateSolidFill", "UInt", lum > 140 ? 0xFF000000 : 0xFFFFFFFF, "Ptr*", &br := 0)
+        rc := Buffer(16), NumPut("Float", gl + 7, "Float", Round(lh * 0.12), "Float", lw, "Float", lh, rc)
+        DllCall("gdiplus\GdipDrawString", "Ptr", gr, "WStr", label, "Int", -1, "Ptr", fnt, "Ptr", rc, "Ptr", 0, "Ptr", br)
+        DllCall("gdiplus\GdipDeleteBrush", "Ptr", br), DllCall("gdiplus\GdipDeleteFont", "Ptr", fnt), DllCall("gdiplus\GdipDeleteFontFamily", "Ptr", ff)
+    }
+    DllCall("gdiplus\GdipDeleteGraphics", "Ptr", gr)
+    mg := Gui("+AlwaysOnTop -Caption +ToolWindow +E0x80020 +E0x08000000", "FCO Mark")   ; see-through + click-through
+    gx := x - m, gy := Max(0, y - m - lh)
+    mg.Show("x" gx " y" gy " w" winW " h" winH " NoActivate")
+    mk := {g: mg, hdc: hdc, hbm: hbm, obm: obm, w: winW, h: winH, x: gx, y: gy}
+    st.marks.Push(mk)
+    MarkAlpha(mk, Round(S["MarkOpacity"] * 2.55))
+}
+
+MarkAlpha(mk, a) {
+    pt := Buffer(8), NumPut("Int", mk.x, "Int", mk.y, pt), sz := Buffer(8), NumPut("Int", mk.w, "Int", mk.h, sz), src := Buffer(8, 0)
+    DllCall("UpdateLayeredWindow", "Ptr", mk.g.Hwnd, "Ptr", 0, "Ptr", pt, "Ptr", sz, "Ptr", mk.hdc, "Ptr", src, "UInt", 0
+        , "UInt*", (Max(0, Min(255, a)) << 16) | (1 << 24), "UInt", 2)
+}
+
+EndMarks() {                                       ; time's up: fade out, wipe away or vanish (Settings > Marks)
+    if (S["MarkEnd"] = "Instant" || !st.marks.Length)
+        return ClearMarks()
+    st.markStep := 0
+    SetTimer MarkAnim, 25
+}
+
+MarkAnim() {
+    st.markStep += 1, k := st.markStep, n := 18
+    if (k >= n || !st.marks.Length) {
+        SetTimer MarkAnim, 0
+        return ClearMarks()
+    }
+    for mk in st.marks
+        if (S["MarkEnd"] = "Fade out")
+            MarkAlpha(mk, Round(S["MarkOpacity"] * 2.55 * (1 - k / n)))
+        else
+            DllCall("SetWindowRgn", "Ptr", mk.g.Hwnd, "Ptr", DllCall("CreateRectRgn", "Int", Round(mk.w * k / n), "Int", 0, "Int", mk.w, "Int", mk.h, "Ptr"), "Int", 1)
 }
 
 ClearMarks(*) {
-    for mg in st.marks
-        try mg.Destroy()
+    SetTimer MarkAnim, 0
+    for mk in st.marks {
+        try mk.g.Destroy()
+        DllCall("SelectObject", "Ptr", mk.hdc, "Ptr", mk.obm), DllCall("DeleteObject", "Ptr", mk.hbm), DllCall("DeleteDC", "Ptr", mk.hdc)
+    }
     st.marks := []
 }
 
+TestMark() {
+    ClearMarks()
+    DrawMark(A_ScreenWidth // 2 - 110, A_ScreenHeight // 2 - 40, 220, 80, "Test mark")
+    SetTimer EndMarks, -(S["MarkTime"] * 1000)
+}
+
+; Photos still in the library folder when FCO starts = it didn't close normally (crash, power cut).
+; Bring back the newest 5 (younger than 3 days); anything else is removed, so it never piles up.
+RecoverLibrary() {
+    list := ""
+    Loop Files F.lib "\photo-*.png" {
+        if !RegExMatch(A_LoopFileName, "^photo-(\d+)\.png$", &m)
+            continue
+        if (DateDiff(A_Now, A_LoopFileTimeModified, "Days") >= 3) {
+            try FileDelete A_LoopFileFullPath
+            try FileDelete A_LoopFileFullPath ".rect"
+            continue
+        }
+        list .= m[1] "`n"
+    }
+    if (list = "")
+        return
+    nums := StrSplit(Sort(RTrim(list, "`n"), "N"), "`n")
+    while (nums.Length > 5) {
+        n0 := nums.RemoveAt(1)
+        try FileDelete PhotoPath(n0)
+        try FileDelete PhotoPath(n0) ".rect"
+    }
+    for n in nums
+        st.photos.Push(n + 0)
+    st.photoNum := st.photos[st.photos.Length]
+    SetTimer () => AddHist("Note", "FCO didn't close normally last time, so your " st.photos.Length " photo(s) were recovered. They're in the library."), -2500
+}
 SettingsTyping() {
     try return st.settings.FocusedCtrl && st.settings.FocusedCtrl.Type = "Edit"
     return false
@@ -2046,6 +2185,7 @@ RightMenu(wParam, lParam, msg, hwnd) {
     m.Add("Hide  (Scroll Lock)", (*) => HidePanel())
     m.Add()
     m.Add("Reset position", (*) => ResetPos())
+    m.Add("Clear chat", (*) => ClearHistory())
     m.Add("Clear screen marks", (*) => ClearMarks())
     m.Add("Check for updates (version " FCO_VERSION ")", (*) => CheckUpdate(true))
     m.Add("Exit FCO (deletes the photo library)", (*) => ClosePanel())

@@ -4,6 +4,22 @@ Version numbers: MAJOR.MINOR.PATCH
   MINOR (1.1.x -> 1.2.0) = new features
   MAJOR (1.x.x -> 2.0.0) = big overhaul
 
+1.3.0  (December 8, 2026)
+  - Status banner: Claude's one-line summary now sits in its own
+    colored banner at the top, easy to spot.
+  - Easier-to-read answers: key words in gold bold, bullets, numbered
+    steps, headings and code text each get their own style.
+  - Photo library shows when each photo was taken ("5 min ago").
+  - Crash recovery: if FCO crashes, your photos come back on the next
+    start (newest 5, up to 3 days old, so it never piles up).
+  - Screen marks now glow, and have their own Settings page: color
+    picker, glow on/off + strength, opacity, line thickness, label
+    size, time on screen, and fade out / wipe away / instant.
+  - Type "clear" in FCO to clear the chat (no Claude usage).
+    Also in the right-click menu.
+  - /fco detect now also gets item levels and quality on newer
+    game versions.
+
 1.2.0  (December 8, 2026)
   - /fco detect is fixed and much easier: click Yes, the UI reloads for a
     moment and FCO gets your character. No copy window, no Ctrl+C.

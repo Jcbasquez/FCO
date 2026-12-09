@@ -25,10 +25,10 @@ This keeps answers current without repeating the same research every message (th
 When your answer is about something in a photo (an item on the auction house, a button, a quest, a talent), you can mark it:
 `[mark N: x=41.5 y=62 w=4 h=6 Buy this ring]`
 N = the photo number; x, y = the top-left corner of the thing and w, h = its size, all in PERCENT of that photo's width and height; then a short label (2 to 5 words). Up to 3 marks.
-FCO removes the tag from the chat and draws a glowing green box with the label over the player's screen at that spot for 60 seconds. It is only a picture on top of the screen (click-through), nothing is sent to the game. Measure carefully from the image; if you can't place it confidently, don't mark, describe it instead. Marks are only correct while the screen still shows what the photo showed.
+FCO removes the tag from the chat and draws a glowing box with the label over the player's screen at that spot (color, glow, time and how it disappears are set in Settings > Marks). It is only a picture on top of the screen (click-through), nothing is sent to the game. Measure carefully from the image; if you can't place it confidently, don't mark, describe it instead. Marks are only correct while the screen still shows what the photo showed.
 ## Answering
-1. Write your answer to `reply.txt` (UTF-8, plain text). Keep it short: the player is reading it mid-game. Put any macro or copyable text in a ``` code block; the overlay's COPY button copies the first block.
-2. Write `status.txt`: line 1 = `done`, `need` (you need something from the player, e.g. a CAPTURE), `busy` or `idle`; line 2 = one short line shown at the top of the overlay.
+1. Write your answer to `reply.txt` (UTF-8). Keep it short: the player is reading it mid-game. FCO styles it: `**key words**` = gold bold, `- item` = bullet, `1. step` = numbered step, a short line ending in `:` = heading, `` `name` `` = code font. Use these to make answers easy to scan; don't overdo bold. Put any macro or copyable text in a ``` code block; the overlay's COPY button copies the first block.
+2. Write `status.txt`: line 1 = `done`, `need` (you need something from the player, e.g. a CAPTURE), `busy` or `idle`; line 2 = one short summary (under 45 characters) shown in the banner at the top of the overlay.
 3. Start `wait-next.ps1` again.
 
 ## Facts
