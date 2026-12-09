@@ -175,7 +175,7 @@ if (-not (YesNo 'Install now?' $true)) { Fail 'Setup cancelled. Nothing was chan
 $ver = if ((Get-Content (Join-Path $src 'FCO.ahk') -Raw) -match 'FCO_VERSION := "([\d.]+)"') { $Matches[1] } else { '0.0.0' }
 Head 'Installing'
 Get-Process FCO -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$dir*" } | Stop-Process -Force
-foreach ($f in 'FCO.ahk', 'Capture.ps1', 'wait-next.ps1', 'CLAUDE.md', 'Uninstall.ps1', 'README.txt', 'CHANGES.txt', 'Update.ps1', 'Install.ps1', 'Install.cmd', 'game-notes.md') {
+foreach ($f in 'FCO.ahk', 'Capture.ps1', 'wait-next.ps1', 'CLAUDE.md', 'Uninstall.ps1', 'README.txt', 'CHANGES.txt', 'Update.ps1', 'Install.ps1', 'Install.cmd', 'Uninstall.cmd', 'game-notes.md') {
     if ($f -eq 'game-notes.md' -and (Test-Path (Join-Path $dir $f))) { continue }   # keep Claude's research on reinstall
     if (Test-Path (Join-Path $src $f)) { Copy-Item (Join-Path $src $f) $dir -Force }
 }
@@ -209,7 +209,7 @@ $desk = [Environment]::GetFolderPath('Desktop'); $menu = Join-Path ([Environment
 if ($optDesktop) { $p = Join-Path $desk 'Forever Claude Overlay.lnk'; Lnk $p $exe '' 'Forever Claude Overlay (Scroll Lock = show / hide)' $icon; $links += $p }
 if ($optStart) {
     $p = Join-Path $menu 'Forever Claude Overlay.lnk'; Lnk $p $exe '' 'Forever Claude Overlay' $icon; $links += $p
-    $p = Join-Path $menu 'Uninstall FCO.lnk'; Lnk $p 'powershell.exe' "-NoProfile -ExecutionPolicy Bypass -File `"$dir\Uninstall.ps1`"" 'Uninstall Forever Claude Overlay' ''; $links += $p
+    $p = Join-Path $menu 'Uninstall FCO.lnk'; Lnk $p 'powershell.exe' "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$dir\Uninstall.ps1`"" 'Uninstall Forever Claude Overlay' "$env:SystemRoot\System32\shell32.dll,31"; $links += $p
 }
 if ($optBoot) { $p = Join-Path ([Environment]::GetFolderPath('Startup')) 'Forever Claude Overlay.lnk'; Lnk $p $exe '' 'Forever Claude Overlay' $icon; $links += $p }
 if ($optListener) {
@@ -228,7 +228,9 @@ Set-ItemProperty $reg DisplayVersion $ver
 Set-ItemProperty $reg Publisher 'JB'
 Set-ItemProperty $reg InstallLocation $dir
 Set-ItemProperty $reg DisplayIcon $exe
-Set-ItemProperty $reg UninstallString "powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$dir\Uninstall.ps1`""
+Set-ItemProperty $reg UninstallString "powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$dir\Uninstall.ps1`""
+Set-ItemProperty $reg QuietUninstallString "powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$dir\Uninstall.ps1`" -Quiet"
+Set-ItemProperty $reg EstimatedSize ([int]((Get-ChildItem $dir -Recurse -File | Measure-Object Length -Sum).Sum / 1KB)) -Type DWord
 Set-ItemProperty $reg NoModify 1 -Type DWord; Set-ItemProperty $reg NoRepair 1 -Type DWord
 Say 'Registered in Windows Settings > Apps (for uninstalling).' Green
 

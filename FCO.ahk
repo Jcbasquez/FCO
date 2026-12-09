@@ -13,7 +13,7 @@ if !(A_Args.Length && A_Args[1] = "--selftest") {
 OnMessage(0x8123, (*) => (ShowPanel(), 0))         ; another start of FCO asks this one to show itself
 ; VERSION: MAJOR.MINOR.PATCH. PATCH = fixes only, MINOR = new features, MAJOR = big overhaul.
 ; This line is the only place the version lives (the installer and updater read it from here).
-FCO_VERSION := "1.4.0"
+FCO_VERSION := "1.5.0"
 FCO_REPO := "jcbasquez/FCO"                     ; GitHub repo that hosts the releases
 ; ============================================================================================
 ;  Forever Claude Overlay (FCO)  -  a Blizzard-style chat panel for talking to Claude in WoW.
@@ -24,7 +24,7 @@ FCO_REPO := "jcbasquez/FCO"                     ; GitHub repo that hosts the rel
 ;  to add "[photo #]" to your message), SNAP+ASK (photo + message in one go), COPY (copies the code
 ;  block from Claude's last answer, e.g. a macro), QUICK (ready-made questions).
 ;  Title bar: person = profiles, gear = settings, - = fold, square = tall chat, x = hide.
-;  In WoW (FCO addon): /fco message = send to Claude; /fco detect = character data; /fco chat =
+;  In WoW (FCO addon): /fco detect = character data; /fco chat =
 ;  organize chat tabs. /fco detect reloads the UI once; FCO then reads the addon's saved data (WTF\...\SavedVariables\FCO.lua).
 ;
 ;  Claude side: see CLAUDE.md. Claude writes status.txt and reply.txt; messages go to inbox.txt.
@@ -88,7 +88,9 @@ GOLD := "FFD100", PARCH := "EADFC4", INSET := "0B0907", TFONT := "Friz Quadrata 
 if !FileExist(F.quick)
     FileAppend "[shot] What should I do here?`n[shot] Is this item an upgrade for me?`n[shot] Read this quest and tell me what to do`nWhat should I spend my next talent point on?`nCheck my macros for problems", F.quick
 
-st := {collapsed: false, big: IniRead(F.pos, "pos", "big", 0) + 0, shown: false, typing: false, waiting: false
+st := {collapsed: false, big: IniRead(F.pos, "pos", "big", 0) + 0
+    , sizeLock: IniRead(F.pos, "pos", "lock", 1) + 0, ratioFixed: IniRead(F.pos, "pos", "ratio", 1) + 0
+    , cw: IniRead(F.pos, "pos", "w", 0) + 0, ch: IniRead(F.pos, "pos", "h", 0) + 0, shown: false, typing: false, waiting: false
     , capturing: false, menuOpen: false, popup: false, lastReply: "", unread: false, stamps: Map()
     , prevWin: 0, connT: "", histText: "", W: 410, H: 300, settings: 0, typeAt: 0, limitUntil: "", limitBack: false, limG: 0, marks: [], markStep: 0, focusNext: false
     , photoNum: 0, photos: [], lib: 0, libBg: 0, detectMode: "", libIdx: 1, libW: 0, libH: 0, libPic: 0, libBadge: 0, libCount: 0}
@@ -141,8 +143,7 @@ verTxt := g.AddText("BackgroundTrans 0x200", "v" FCO_VERSION)
 bProf := g.AddText("BackgroundTrans Center 0x200", Chr(0xE77B))
 bSet := g.AddText("BackgroundTrans Center 0x200", Chr(0xE713))
 bHelp := g.AddText("BackgroundTrans Center 0x200", Chr(0xE897))
-bFold := g.AddText("BackgroundTrans Center 0x200", Chr(0xE921))
-bBig := g.AddText("BackgroundTrans Center 0x200", Chr(0xE740))
+bLock := g.AddText("BackgroundTrans Center 0x200", "")
 bHide := g.AddText("BackgroundTrans Center 0x200", Chr(0xE8BB))
 statusTxt := g.AddText("BackgroundTrans", "")
 connTxt := g.AddText("BackgroundTrans Right", "")
@@ -165,15 +166,14 @@ ROW := [bCap, bFocus, bLib, bSnap, bCopy, bQuick]
 
 Hint(bProf, "Profiles: switch character, auto-detect, links & notes"), Hint(bSet, "Settings"), Hint(bHelp, "How FCO works")
 bHelp.OnEvent("Click", (*) => ShowGuide()), connTxt.OnEvent("Click", (*) => StartClaude())
-Hint(bFold, "Fold to the title bar"), Hint(bBig, "Taller chat"), Hint(bHide, "Hide (Scroll Lock off)")
+Hint(bHide, "Hide (Scroll Lock off)")
 Hint(bSend, "Send to Claude (Enter)"), Hint(bCap, "Capture: take a photo for the library")
 Hint(bFocus, "Highlighter: drag a box on your screen, Claude focuses there in your next message")
 Hint(bLib, "Photo library: your last 5 photos"), Hint(bSnap, "Snap + ask: take a photo and send it with your message")
 Hint(bCopy, "Copy Claude's macro (or the whole last reply)"), Hint(bQuick, "Quick questions")
 bProf.OnEvent("Click", (*) => ProfileMenu())
 bSet.OnEvent("Click", (*) => OpenSettings())
-bFold.OnEvent("Click", (*) => ToggleFold())
-bBig.OnEvent("Click", (*) => ToggleBig())
+bLock.OnEvent("Click", (*) => CycleSizeMode())
 bHide.OnEvent("Click", (*) => HidePanel())
 gem.OnEvent("Click", (*) => st.collapsed ? ToggleFold() : 0)
 bSend.OnEvent("Click", (*) => SendChat())
@@ -183,7 +183,7 @@ bLib.OnEvent("Click", (*) => ToggleLibrary())
 bSnap.OnEvent("Click", (*) => SendChat(true))
 bCopy.OnEvent("Click", (*) => CopyReply())
 bQuick.OnEvent("Click", (*) => QuickMenu())
-for c in [bHelp, bProf, bSet, bFold, bBig, bHide, bSend, bCap, bFocus, bLib, bSnap, bCopy, bQuick]
+for c in [bHelp, bProf, bSet, bLock, bHide, bSend, bCap, bFocus, bLib, bSnap, bCopy, bQuick]
     c.OnEvent("DoubleClick", (*) => 0)             ; a fast second click isn't lost as a double-click
 DllCall("uxtheme\SetWindowTheme", "Ptr", hist.Hwnd, "Str", "DarkMode_Explorer", "Ptr", 0)   ; dark scrollbar
 SetCue(inp, "Ask Claude…  try [photo 1]")
@@ -208,13 +208,39 @@ A_TrayMenu.Add("Show panel", (*) => ShowPanel())
 A_TrayMenu.Add("Settings…", (*) => OpenSettings())
 A_TrayMenu.Add("Reset position", (*) => ResetPos())
 A_TrayMenu.Add()
+A_TrayMenu.Add("Uninstall FCO…", (*) => UninstallFCO())
 A_TrayMenu.Add("Exit FCO (deletes the photo library)", (*) => ClosePanel())
 A_TrayMenu.Default := "Show panel"
+FixUninstallEntry()
+
+; Opens the uninstaller window (it asks first; Cancel changes nothing). It closes FCO itself.
+UninstallFCO() {
+    if !FileExist(DIR "\Uninstall.ps1")
+        return AddHist("Note", "The uninstaller is missing. Use Windows Settings > Apps > Forever Claude Overlay.")
+    Run 'powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' DIR '\Uninstall.ps1"', DIR
+}
+
+; Installs from before 1.5.0 opened the uninstaller as a text window from Settings > Apps: point it at the window version.
+FixUninstallEntry() {
+    ukey := "HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\FCO"
+    try cur := RegRead(ukey, "UninstallString")
+    catch
+        return
+    if InStr(cur, "Hidden")
+        return
+    ucmd := 'powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' DIR '\Uninstall.ps1"'
+    try RegWrite ucmd, "REG_SZ", ukey, "UninstallString"
+    try RegWrite ucmd " -Quiet", "REG_SZ", ukey, "QuietUninstallString"
+    lnk := A_Programs "\Forever Claude Overlay\Uninstall FCO.lnk"
+    if FileExist(lnk)
+        try FileCreateShortcut "powershell.exe", lnk, DIR, '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' DIR '\Uninstall.ps1"', "Uninstall Forever Claude Overlay", A_WinDir "\System32\shell32.dll", , 32
+}
 A_TrayMenu.ClickCount := 1
 
+OnMessage(0x202, ChatWordClick)                    ; click on "highlighter" in Claude's answer
+OnMessage(0x20, EdgeCursor)                        ; WM_SETCURSOR: resize arrows when unlocked
 OnMessage(0x201, LeftDown)                         ; left mouse down = drag a frame / start typing
 OnMessage(0x204, RightMenu)                        ; right mouse down = menu
-OnClipboardChange ClipIn                           ; text copied from the FCO addon window in WoW
 SetTimer CheckFiles, 400
 SetTimer Follow, 120
 SetTimer UpdateConn, 600
@@ -457,9 +483,41 @@ Capture() {
 
 ToggleLibrary() => st.lib ? CloseLibrary() : OpenLibrary()
 
+; The mouse pointer while highlighting: a yellow highlighter pen (from the Windows icon font), tip = click point.
+PenCursor() {
+    static cur := 0
+    if cur
+        return cur
+    GdipStart()
+    DllCall("gdiplus\GdipCreateBitmapFromScan0", "Int", 32, "Int", 32, "Int", 0, "Int", 0x26200A, "Ptr", 0, "Ptr*", &bmp := 0)
+    DllCall("gdiplus\GdipGetImageGraphicsContext", "Ptr", bmp, "Ptr*", &gr := 0)
+    DllCall("gdiplus\GdipSetTextRenderingHint", "Ptr", gr, "Int", 4)
+    DllCall("gdiplus\GdipCreateFontFamilyFromName", "WStr", ICONF, "Ptr", 0, "Ptr*", &ff := 0)
+    DllCall("gdiplus\GdipCreateFont", "Ptr", ff, "Float", 24, "Int", 0, "Int", 2, "Ptr*", &fnt := 0)
+    rc := Buffer(16)
+    for d in [[-1, 0, 0xFF000000], [1, 0, 0xFF000000], [0, -1, 0xFF000000], [0, 1, 0xFF000000], [0, 0, 0xFFFFE04A]] {
+        DllCall("gdiplus\GdipCreateSolidFill", "UInt", d[3], "Ptr*", &br := 0)
+        NumPut("Float", 4 + d[1], "Float", 3 + d[2], "Float", 30, "Float", 30, rc)
+        DllCall("gdiplus\GdipDrawString", "Ptr", gr, "WStr", Chr(0xE7E6), "Int", -1, "Ptr", fnt, "Ptr", rc, "Ptr", 0, "Ptr", br)
+        DllCall("gdiplus\GdipDeleteBrush", "Ptr", br)
+    }
+    DllCall("gdiplus\GdipCreateHICONFromBitmap", "Ptr", bmp, "Ptr*", &ico := 0)
+    ii := Buffer(8 + A_PtrSize * 3, 0)
+    DllCall("GetIconInfo", "Ptr", ico, "Ptr", ii)
+    NumPut("Int", 0, "UInt", 15, "UInt", 29, ii)  ; a cursor, hotspot at the pen tip
+    cur := DllCall("CreateIconIndirect", "Ptr", ii, "Ptr")
+    DllCall("DeleteObject", "Ptr", NumGet(ii, 8 + A_PtrSize, "Ptr")), DllCall("DeleteObject", "Ptr", NumGet(ii, 8 + A_PtrSize * 2, "Ptr"))
+    DllCall("DestroyIcon", "Ptr", ico)
+    DllCall("gdiplus\GdipDeleteFont", "Ptr", fnt), DllCall("gdiplus\GdipDeleteFontFamily", "Ptr", ff)
+    DllCall("gdiplus\GdipDeleteGraphics", "Ptr", gr), DllCall("gdiplus\GdipDisposeImage", "Ptr", bmp)
+    if !cur
+        cur := DllCall("LoadCursor", "Ptr", 0, "Ptr", 32515, "Ptr")   ; fallback: crosshair
+    return cur
+}
+
 ; Highlighter: the player drags a box on the screen. FCO keeps one picture of the screen + that box
 ; (focus.png / focus.txt, replaced each time), and the next message asks Claude to look there.
-Highlighter() {
+Highlighter(autoAsk := false) {
     static busy := false
     if busy
         return
@@ -472,10 +530,11 @@ Highlighter() {
     CoordMode "Mouse", "Screen"
     sw := A_ScreenWidth, sh := A_ScreenHeight
     cover := Gui("+AlwaysOnTop -Caption +ToolWindow", "FCO Highlighter")   ; catches the drag so it never reaches the game
+    st.hlCover := cover.Hwnd
     cover.BackColor := "000000"
     cover.Show("x0 y0 w" sw " h" sh " NoActivate")
     WinSetTransparent 1, cover
-    DllCall("SetCursor", "Ptr", DllCall("LoadCursor", "Ptr", 0, "Ptr", 32515, "Ptr"))   ; crosshair
+    DllCall("SetCursor", "Ptr", PenCursor())
     ToolTip "Drag a box around what Claude should look at.   Esc = cancel", sw // 2 - 170, 40, 3
     KeyWait "LButton"
     t0 := A_TickCount, x1 := y1 := 0, ok := false
@@ -487,7 +546,7 @@ Highlighter() {
             ok := true
             break
         }
-        DllCall("SetCursor", "Ptr", DllCall("LoadCursor", "Ptr", 0, "Ptr", 32515, "Ptr"))
+        DllCall("SetCursor", "Ptr", PenCursor())
         Sleep 10
     }
     box := 0, rx := ry := rw := rh := 0
@@ -497,6 +556,7 @@ Highlighter() {
         hole := box.AddText("x3 y3 w10 h10 Background010101")
         WinSetTransColor "010101", box
         while GetKeyState("LButton", "P") {
+            DllCall("SetCursor", "Ptr", PenCursor())
             MouseGetPos &x2, &y2
             rx := Min(x1, x2), ry := Min(y1, y2), rw := Abs(x2 - x1), rh := Abs(y2 - y1)
             if (rw > 6 && rh > 6) {
@@ -511,6 +571,7 @@ Highlighter() {
         }
     }
     ToolTip , , , 3
+    st.hlCover := 0
     cover.Destroy()
     if box
         box.Destroy()
@@ -528,7 +589,12 @@ Highlighter() {
         try FileDelete DIR "\focus.txt"
         FileAppend pct, DIR "\focus.txt"
         st.focusNext := true
-        AddHist("Note", "Highlight saved. Your next message asks Claude to focus on it.")
+        if autoAsk {                               ; opened from Claude's answer: send it right away
+            st.focusNext := false
+            shown := "(Here's the highlight you asked for.)"
+            ToInbox(shown " {focus: the player highlighted an area = " img ", box " pct " (percent of that image)}", shown)
+        } else
+            AddHist("Note", "Highlight saved. Your next message asks Claude to focus on it.")
     } else
         Tip("Highlight cancelled.")
     if st.shown
@@ -840,36 +906,6 @@ FirstRun() {
         StartDetect("new")
 }
 
-; Text the FCO addon put on the clipboard: "FCO1|KIND|Name-Realm" + newline + body.
-ClipIn(type) {
-    if (type != 1)
-        return
-    try t := A_Clipboard
-    catch
-        return
-    if (SubStr(t, 1, 5) != "FCO1|")
-        return
-    nl := InStr(t, "`n")
-    if (!nl && RegExMatch(t, "s)^FCO1\|MSG\|[^|]*\|(.*)$", &mm))     ; one-line message from the addon window
-        t := "FCO1|MSG|x`n" mm[1], nl := InStr(t, "`n")
-    head := StrSplit(nl ? SubStr(t, 1, nl - 1) : t, "|")
-    body := nl ? SubStr(t, nl + 1) : ""
-    kind := head.Length >= 2 ? Trim(head[2], " `r") : ""
-    who := head.Length >= 3 ? Trim(head[3], " `r") : ""
-    A_Clipboard := ""                              ; used up: don't leave the data on the clipboard
-    if (kind = "CHAR")
-        ImportChar(who, body)
-    else if (kind = "MSG") {
-        text := Trim(StrReplace(StrReplace(body, "`r"), "`n", " "))
-        if (text = "")
-            return
-        full := ResolvePhotos(text, &missing)
-        if (missing != "")
-            return Tip("Photo " missing " isn't in the library. Message not sent.")
-        ToInbox(full, text)
-    }
-}
-
 ; Profile name for a character: "Teen Titans" (full) or "Teen" (first name), per Settings > Profile.
 CharProfileName(name, realm) => SafeName(S["ProfileNames"] = "First name" || realm = "" ? name : name " " realm)
 
@@ -1087,22 +1123,51 @@ ShowHistory() {
         if RegExMatch(line, "^(?:» |\s+· )?(\[\d\d:\d\d\] )?(You|Claude|Note|Guide): ?(.*)$", &m) {
             col := m[2] = "You" ? 2 : m[2] = "Claude" ? 3 : 4
             ts := m[1] != "" ? "\cf4\fs" (fs2 - 4) " " RtfEsc(Trim(m[1], "[] ")) "  \fs" fs2 : ""
-            body := m[2] = "Note" ? "\i\cf4 " RtfEsc(m[3]) "\i0" : "\cf1 " Md(RtfEsc(m[3]))
+            body := m[2] = "Note" ? "\i\cf4 " RtfEsc(m[3]) "\i0" : "\cf1 " (m[2] = "You" ? Md(RtfEsc(m[3])) : HlLink(Md(RtfEsc(m[3]))))
             rtf .= "\pard\sb" Round(c.size * 16) "\sa0\sl276\slmult1 " ts "\b\cf" col " " m[2] "\b0   " body "\cf1\par "
         } else if RegExMatch(line, "^\s*[-•*]\s+(.*)$", &bm)                ; bullet
-            rtf .= "\pard\li340\fi-200\sb30\sa0\sl276\slmult1\b\cf3 \u8226?\b0\cf1   " Md(RtfEsc(bm[1])) "\par "
+            rtf .= "\pard\li340\fi-200\sb30\sa0\sl276\slmult1\b\cf3 \u8226?\b0\cf1   " HlLink(Md(RtfEsc(bm[1]))) "\par "
         else if RegExMatch(line, "^\s*(\d+)[.)]\s+(.*)$", &nm)             ; numbered step
-            rtf .= "\pard\li340\fi-260\sb50\sa0\sl276\slmult1\b\cf3 " nm[1] ".\b0\cf1  " Md(RtfEsc(nm[2])) "\par "
+            rtf .= "\pard\li340\fi-260\sb50\sa0\sl276\slmult1\b\cf3 " nm[1] ".\b0\cf1  " HlLink(Md(RtfEsc(nm[2]))) "\par "
         else if RegExMatch(line, "^[^:]{2,48}:$")                          ; short heading
             rtf .= "\pard\sb100\sa0\sl276\slmult1\b\cf7 " RtfEsc(line) "\b0\cf1\par "
         else
-            rtf .= "\pard\sb40\sa0\sl276\slmult1\cf1 " Md(RtfEsc(line)) "\par "
+            rtf .= "\pard\sb40\sa0\sl276\slmult1\cf1 " HlLink(Md(RtfEsc(line))) "\par "
     }
     rtf .= "}"
     buf := Buffer(StrPut(rtf, "CP0")), StrPut(rtf, buf, "CP0")
     stx := Buffer(8, 0)                            ; SETTEXTEX: replace all, default code page
     SendMessage 0x461, stx.Ptr, buf.Ptr, hist      ; EM_SETTEXTEX
     SendMessage 0x115, 7, 0, hist                  ; scroll to the newest message
+}
+
+ChatWordClick(wParam, lParam, msg, hwnd) {         ; the chat box: did the click land on the "highlighter" link?
+    if (hwnd != hist.Hwnd)
+        return
+    pt := Buffer(8), NumPut("Int", lParam << 48 >> 48, "Int", lParam << 32 >> 48, pt)
+    idx := SendMessage(0xD7, 0, pt.Ptr, hist)      ; EM_CHARFROMPOS
+    a := Max(0, idx - 12), b := idx + 12
+    txt := Buffer((b - a + 2) * 2, 0), tr := Buffer(16, 0)
+    NumPut("Int", a, "Int", b, tr), NumPut("Ptr", txt.Ptr, tr, 8)
+    SendMessage 0x44B, 0, tr.Ptr, hist             ; EM_GETTEXTRANGE
+    s := StrGet(txt), rel := idx - a + 1, pos := 1
+    while (pos := RegExMatch(s, "i)highlighter", &m, pos)) {
+        if (rel >= m.Pos && rel <= m.Pos + m.Len) {
+            cr := Buffer(8), NumPut("Int", idx, "Int", idx + 1, cr)
+            SendMessage 0x437, 0, cr.Ptr, hist     ; EM_EXSETSEL: look at that letter
+            cf := Buffer(116, 0), NumPut("UInt", 116, cf), NumPut("UInt", 0x20, cf, 4)
+            SendMessage 0x43A, 1, cf.Ptr, hist     ; EM_GETCHARFORMAT: is it a link?
+            NumPut("Int", -1, "Int", -1, cr), SendMessage(0x437, 0, cr.Ptr, hist)
+            if (NumGet(cf, 8, "UInt") & 0x20)
+                SetTimer () => Highlighter(true), -30
+            return
+        }
+        pos := m.Pos + m.Len
+    }
+}
+
+HlLink(s) {                                        ; "highlighter" in Claude's answer = a link that opens the highlighter
+    return RegExReplace(s, "i)\bhighlighter\b", '{\field{\*\fldinst{HYPERLINK "fco:highlight"}}{\fldrslt{\ul\b $0\b0\ulnone}}}')
 }
 
 Md(s) {                                            ; **bold** = gold bold, `code` = code font
@@ -1147,6 +1212,8 @@ ChatLink(wp, lp, *) {                              ; click a link in the chat = 
     txt := Buffer((b - a + 1) * 2, 0), tr := Buffer(16, 0)
     NumPut("Int", a, "Int", b, tr), NumPut("Ptr", txt.Ptr, tr, 8)
     SendMessage 0x44B, 0, tr.Ptr, hist             ; EM_GETTEXTRANGE
+    if RegExMatch(StrGet(txt), "i)fco:highlight|highlighter")   ; handled by ChatWordClick
+        return
     try Run StrGet(txt)
 }
 
@@ -1197,7 +1264,7 @@ ApplyLook() {
     ttl.SetFont("s" Round(9 * sc) " bold c" GOLD, TFONT)
     verTxt.SetFont("s" Round(7 * sc) " norm c" Mix(GOLD, "000000", 0.55), "Segoe UI")
     gem.SetFont("s" Round(10 * sc) " bold", "Segoe UI Symbol")
-    for c in [bHelp, bProf, bSet, bFold, bBig, bHide]
+    for c in [bHelp, bProf, bSet, bLock, bHide]
         c.SetFont("s" Round(10 * sc) " norm c" GOLD, ICONF)
     statusTxt.SetFont("s" fs " bold cFFFFFF", S["Universal"] ? S["UniFont"] : TFONT)
     connTxt.SetFont("s" Round(8 * sc) " norm", TFONT)
@@ -1219,16 +1286,21 @@ ApplyLook() {
 Layout() {
     sc := ScaleF()
     Z(n) => Round(n * sc)
-    W := Z(S["PanelWidth"]), pad := Z(12), tH := Z(30)
+    W := st.cw ? Max(Z(330), st.cw) : Z(S["PanelWidth"]), pad := Z(12), tH := Z(30)
     gem.Move(Z(8), Z(5), Z(18), Z(20))           ; title row: same height and line as the icons
     tw := Max(TextWidth("Forever Claude Overlay", Round(9 * sc), TFONT, true), TextWidth("✦ New reply from Claude", Round(9 * sc), TFONT, true)) + 4
     ttl.Move(Z(28), Z(5), tw, Z(20))
     verTxt.Move(Z(28) + TextWidth("Forever Claude Overlay", Round(9 * sc), TFONT, true) + Z(6), Z(6), Z(44), Z(20))
     bx := W - Z(8)
-    for c in [bHide, bBig, bFold, bSet, bProf, bHelp] {
-        bx -= Z(22)
-        c.Move(bx, Z(5), Z(20), Z(20))
+    for c in [bHide, bLock, bSet, bProf, bHelp] {
+        cw := c = bLock ? Z(36) : Z(20)
+        bx -= cw + Z(2)
+        c.Move(bx, Z(5), cw, Z(20))
     }
+    SetTxt(bLock, st.sizeLock ? Chr(0xE72E) : Chr(0xE785) Chr(st.ratioFixed ? 0xE799 : 0xE7A8))
+    Hint(bLock, st.sizeLock ? "Size locked.  Click = unlock (free form)"
+        : st.ratioFixed ? "Unlocked, fixed shape: drag the right or bottom edge.  Click = lock"
+        : "Unlocked, free form: drag the right or bottom edge.  Click = fixed shape")
     boxes := [], buttons := []
     if st.collapsed {
         H := tH + Z(6)
@@ -1241,7 +1313,9 @@ Layout() {
         connTxt.Move(W - pad - Z(134), y + Z(6), Z(126), Z(17))
         profTxt.Move(W - pad - Z(134), y + Z(25), Z(126), Z(17))
         y += Z(56)
-        hh := Z(st.big ? S["HistBig"] : S["HistNormal"])
+        hh := Z(S["HistNormal"])
+        if st.ch                                            ; custom size: the chat box takes what's left
+            hh := Max(Z(70), st.ch - (y + Z(8) + Z(26) * 2 + Z(8) + Z(12)))
         boxes.Push([pad, y, W - 2 * pad, hh])
         hist.Move(pad + 3, y + 3, W - 2 * pad - 6, hh - 6)
         ChatPad(Z(8))
@@ -1271,7 +1345,6 @@ Layout() {
     bg.Value := "HBITMAP:" DrawFrame(W, H, tH, boxes, buttons, FrameT())
     bg.Move(0, 0, W, H)
     st.W := W, st.H := H
-    SetTxt(bBig, st.big ? "▭" : "□")
     if st.shown {
         g.Show("NoActivate w" W " h" H)
         KeepOnScreen()
@@ -1294,13 +1367,93 @@ ToggleFold() {
     Layout()
 }
 
-ToggleBig() {
-    if st.collapsed
-        st.collapsed := false, SetUnread(false)
-    st.big := !st.big
-    IniWrite st.big ? 1 : 0, F.pos, "pos", "big"
+; Size lock (title bar), one click steps through: locked -> unlocked free form -> unlocked fixed shape -> locked.
+CycleSizeMode() {
+    if st.sizeLock
+        st.sizeLock := 0, st.ratioFixed := 0
+    else if !st.ratioFixed
+        st.ratioFixed := 1
+    else
+        st.sizeLock := 1
+    IniWrite st.sizeLock, F.pos, "pos", "lock"
+    IniWrite st.ratioFixed, F.pos, "pos", "ratio"
+    Tip(st.sizeLock ? "Size locked." : st.ratioFixed ? "Unlocked, fixed shape: drag an edge, keeps the proportions." : "Unlocked, free form: drag the right or bottom edge.")
     Layout()
 }
+
+ToggleSizeLock() {
+    st.sizeLock := !st.sizeLock
+    IniWrite st.sizeLock, F.pos, "pos", "lock"
+    Tip(st.sizeLock ? "Size locked." : "Unlocked: drag the right or bottom edge to resize, then click the lock.")
+    Layout()
+}
+
+ToggleRatio() {
+    st.ratioFixed := !st.ratioFixed
+    IniWrite st.ratioFixed, F.pos, "pos", "ratio"
+    Tip(st.ratioFixed ? "Fixed shape: resizing keeps the same proportions." : "Free form: width and height change separately.")
+    Layout()
+}
+
+EdgeAt(&edge) {                                    ; which resize edge the mouse is on (unlocked only)
+    edge := ""
+    if (st.sizeLock || st.collapsed || !st.shown)
+        return false
+    CoordMode "Mouse", "Screen"
+    MouseGetPos &mx, &my
+    g.GetPos(&gx, &gy, &gw, &gh)
+    e := ScaleF() * 9
+    r := mx >= gx + gw - e && mx < gx + gw + 2 && my >= gy && my < gy + gh
+    b := my >= gy + gh - e && my < gy + gh + 2 && mx >= gx && mx < gx + gw
+    edge := (r ? "R" : "") (b ? "B" : "")
+    return edge != ""
+}
+
+EdgeCursor(wParam, lParam, msg, hwnd) {            ; WM_SETCURSOR: resize arrows on the edges
+    if (st.HasOwnProp("hlCover") && st.hlCover && hwnd = st.hlCover) {   ; highlighter mode: pen cursor
+        DllCall("SetCursor", "Ptr", PenCursor())
+        return true
+    }
+    if (DllCall("GetAncestor", "Ptr", hwnd, "UInt", 2, "Ptr") != g.Hwnd) || !EdgeAt(&edge)
+        return
+    DllCall("SetCursor", "Ptr", DllCall("LoadCursor", "Ptr", 0, "Ptr", edge = "RB" ? 32642 : edge = "R" ? 32644 : 32645, "Ptr"))
+    return true
+}
+
+ResizeDrag(edge) {
+    CoordMode "Mouse", "Screen"
+    MouseGetPos &sx, &sy
+    g.GetPos(, , &w0, &h0)
+    ratio := h0 / w0, minW := Round(330 * ScaleF()), minH := Round(260 * ScaleF())
+    lw := w0, lh := h0
+    cur := edge = "RB" ? 32642 : edge = "R" ? 32644 : 32645
+    while GetKeyState("LButton", "P") {
+        DllCall("SetCursor", "Ptr", DllCall("LoadCursor", "Ptr", 0, "Ptr", cur, "Ptr"))
+        MouseGetPos &mx, &my
+        nw := InStr(edge, "R") ? w0 + mx - sx : w0
+        nh := InStr(edge, "B") ? h0 + my - sy : h0
+        if st.ratioFixed {                         ; keep the shape: follow whichever side moved more
+            if (edge = "B")
+                nw := nh / ratio
+            else if (edge = "R" || Abs(mx - sx) * ratio >= Abs(my - sy))
+                nh := nw * ratio
+            else
+                nw := nh / ratio
+        }
+        nw := Round(Max(minW, Min(nw, A_ScreenWidth))), nh := Round(Max(minH, Min(nh, A_ScreenHeight)))
+        if st.ratioFixed && (nw = minW || nh = minH)
+            nw := Max(nw, Round(nh / ratio)), nh := Max(nh, Round(nw * ratio))
+        if (nw != lw || nh != lh) {
+            st.cw := nw, st.ch := nh, lw := nw, lh := nh
+            Layout()
+        }
+        Sleep 25
+    }
+    IniWrite st.cw, F.pos, "pos", "w"
+    IniWrite st.ch, F.pos, "pos", "h"
+}
+
+ToggleBig() => ToggleSizeLock()                    ; old "tall chat" shortcut (Caps+M) now toggles the size lock
 
 SetUnread(on) {
     st.unread := on
@@ -1496,11 +1649,11 @@ OpenSettings(page := "General") {
     AddCycle(sg, "General", "ShowKey", cx, y), y += 34
     for k in ["FollowScrollLock", "TypeOnOpen", "HideAfterSend", "PopOnReply", "FadeIdle", "CheckUpdates", "OnlyOverWoW", "LockPos", "CapsKeys"]
         AddToggle(sg, "General", k, cx, y), y += 30
-    Note("General", cx, y + 6, 370, 100, "Keys: the show / hide key above (no Scroll Lock on your keyboard? pick another).  Enter = send, Esc = cancel.`nIn WoW (FCO addon): /fco detect = send your character (UI reloads once), /fco message = ask Claude (press Ctrl+C in its window), /fco chat = organize chat tabs.")
+    Note("General", cx, y + 6, 370, 100, "Keys: the show / hide key above (no Scroll Lock on your keyboard? pick another).  Enter = send, Esc = cancel.`nIn WoW (FCO addon): /fco detect = send your character (UI reloads once), /fco chat = organize chat tabs.")
 
     ; --- Look ---
     y := cy
-    for k in ["Theme", "Opacity", "Scale", "PanelWidth", "LibSize", "HistNormal", "HistBig"]
+    for k in ["Theme", "Opacity", "Scale", "PanelWidth", "LibSize", "HistNormal"]
         AddCycle(sg, "Look", k, cx, y), y += 34
 
     ; --- Text (Universal Terminal Content Window Mode) ---
@@ -1645,12 +1798,16 @@ AddCycle(sg, page, key, x, y) {
     sg.SetFont("s9 norm c" PARCH, TFONT)
     lab := sg.AddText("x" x " y" y " w190 h26 BackgroundTrans 0x200", LABELS[key])
     sg.SetFont("s9 bold cFFFFFF", TFONT)
-    val := sg.AddText("x" x + 196 " y" y " w170 h26 BackgroundTrans Center 0x200", "◂  " S[key] "  ▸")
+    val := sg.AddText("x" x + 226 " y" y " w110 h26 BackgroundTrans Center 0x200", S[key])
+    sg.SetFont("s12 bold c" GOLD, "Segoe UI Symbol")
+    dn := sg.AddText("x" x + 196 " y" y " w30 h26 BackgroundTrans Center 0x200", "◂")   ; left arrow = previous / smaller
+    up := sg.AddText("x" x + 336 " y" y " w30 h26 BackgroundTrans Center 0x200", "▸")   ; right arrow = next / bigger
     st.cycleVals[key] := val
+    dn.OnEvent("Click", CycleSetting.Bind(key, val, -1)), dn.OnEvent("DoubleClick", CycleSetting.Bind(key, val, -1))
+    up.OnEvent("Click", CycleSetting.Bind(key, val, 1)), up.OnEvent("DoubleClick", CycleSetting.Bind(key, val, 1))
     val.OnEvent("Click", CycleSetting.Bind(key, val, 1))
-    val.OnEvent("ContextMenu", CycleSetting.Bind(key, val, -1))
     lab.OnEvent("Click", CycleSetting.Bind(key, val, 1))
-    st.pages[page].Push(lab), st.pages[page].Push(val)
+    st.pages[page].Push(lab), st.pages[page].Push(val), st.pages[page].Push(dn), st.pages[page].Push(up)
 }
 
 AddBtn(sg, page, text, x, y, w, fn) {
@@ -1677,11 +1834,20 @@ CycleSetting(key, val, dir, *) {
     for n, v in list
         if (v "" = S[key] "")
             i := n
-    i := Mod(i - 1 + dir + list.Length, list.Length) + 1
+    nums := true
+    for v in list
+        if !IsNumber(v)
+            nums := false
+    if nums                                        ; numbers stop at the smallest / biggest
+        i := Max(1, Min(list.Length, i + dir))
+    else                                           ; names (themes, modes) go round
+        i := Mod(i - 1 + dir + list.Length, list.Length) + 1
     S[key] := list[i]
     IniWrite S[key], F.ini, "s", key
-    val.Value := "◂  " S[key] "  ▸"
+    val.Value := S[key]
     val.Redraw()
+    if (key = "PanelWidth" || key = "HistNormal")         ; picking a size here replaces a dragged size
+        st.cw := 0, st.ch := 0, IniWrite(0, F.pos, "pos", "w"), IniWrite(0, F.pos, "pos", "h")
     if (key = "Theme")
         DrawSettingsFrame(st.curPage)
     if (key = "ShowKey")
@@ -1785,7 +1951,7 @@ ChooseUniFont() {
     if st.swatches.Has("UniColor")
         st.swatches["UniColor"].Opt("Background" r.color), st.swatches["UniColor"].Redraw()
     if st.cycleVals.Has("UniSize")
-        SetTxt(st.cycleVals["UniSize"], "◂  " r.size "  ▸")
+        SetTxt(st.cycleVals["UniSize"], r.size)
     ApplyLook()
 }
 
@@ -1856,14 +2022,13 @@ BUTTONS (hover any icon to see its name)
   Copy: copy Claude's macro from the last answer, then paste it in WoW
   Lightning: ready-made questions
   Person: character profiles.  Gear: settings.  ?: this guide
+  Lock: each click = locked, then unlocked free form, then unlocked fixed shape. Unlocked: drag the right/bottom edge to resize
 
 IN WOW (FCO addon)
-  /fco your question: ask Claude from WoW chat
   /fco detect: send your character (gear, talents, stats) to your profile
   /fco chat: sort your chat into tabs
   /fco detect: click Yes, your UI reloads for a moment and FCO gets your character.
   It also refreshes by itself every time you log out or /reload.
-  /fco message: a small window opens; press Ctrl+C (not Enter) to send.
 
 TIPS
   Type [photo 2] to attach photo #2.
@@ -2281,6 +2446,8 @@ LeftDown(wParam, lParam, msg, hwnd) {
         ToggleFold()
         return
     }
+    if EdgeAt(&edge)                               ; unlocked: the right/bottom edge resizes
+        return ResizeDrag(edge)
     if S["LockPos"]
         return
     PostMessage 0xA1, 2, , , g                     ; let Windows move the panel
@@ -2295,7 +2462,8 @@ RightMenu(wParam, lParam, msg, hwnd) {
     m.Add("Profiles…", (*) => ProfileMenu())
     m.Add("Photo library", (*) => ToggleLibrary())
     m.Add(st.collapsed ? "Open  (Caps+H)" : "Fold to title bar  (Caps+H)", (*) => ToggleFold())
-    m.Add(st.big ? "Normal chat height  (Caps+M)" : "Tall chat  (Caps+M)", (*) => ToggleBig())
+    m.Add(st.sizeLock ? "Unlock size (resize)  (Caps+M)" : "Lock size  (Caps+M)", (*) => ToggleSizeLock())
+    m.Add("Reset size", (*) => (st.cw := 0, st.ch := 0, IniWrite(0, F.pos, "pos", "w"), IniWrite(0, F.pos, "pos", "h"), Layout()))
     m.Add("Copy Claude's last answer", (*) => CopyReply())
     m.Add("Hide  (Scroll Lock)", (*) => HidePanel())
     m.Add()
@@ -2303,6 +2471,7 @@ RightMenu(wParam, lParam, msg, hwnd) {
     m.Add("Clear chat", (*) => ClearHistory())
     m.Add("Clear screen marks", (*) => ClearMarks())
     m.Add("Check for updates (version " FCO_VERSION ")", (*) => CheckUpdate(true))
+    m.Add("Uninstall FCO…", (*) => UninstallFCO())
     m.Add("Exit FCO (deletes the photo library)", (*) => ClosePanel())
     st.menuOpen := true
     m.Show()

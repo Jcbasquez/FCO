@@ -3,7 +3,6 @@
 -- So: /fco detect builds a full character report, saves it and reloads the UI; the overlay on your PC
 -- sees the saved file change and imports it. Every logout / reload also refreshes it automatically.
 --   /fco detect     send your character to FCO (UI reloads for a few seconds)
---   /fco <message>  send a message to Claude (copy window: press Ctrl+C)
 --   /fco chat       split your chat into tabs (asks first)
 --   /fco            help
 FCODB = FCODB or {}
@@ -327,7 +326,14 @@ ev:RegisterEvent("PLAYER_ENTERING_WORLD")
 ev:SetScript("OnEvent", function(_, e)
   if e == "PLAYER_LOGOUT" then
     Save(FCODB.pending)
-  elseif FCODB.pending then
+    return
+  end
+  -- game sound keeps playing while you type in FCO (WoW mutes itself when another window is active)
+  if GetCVar and GetCVar("Sound_EnableSoundWhenGameIsInBackground") ~= "1" then
+    try(SetCVar, "Sound_EnableSoundWhenGameIsInBackground", "1")
+    say("game sound now keeps playing when you click Forever Claude Overlay (Sound > Enable sound in background).")
+  end
+  if FCODB.pending then
     FCODB.pending = nil
     say("|cff40ff40your character was sent to Forever Claude Overlay.|r Claude knows your gear, talents, stats, bags, macros and more.")
   end
@@ -341,54 +347,8 @@ StaticPopupDialogs["FCO_DETECT"] = {
 }
 
 ---------------------------------------------------------------------------------------------
--- Message window (for /fco <message>): WoW can't put text on your clipboard by itself,
--- so the message is shown highlighted and you press Ctrl+C. Enter explains that.
----------------------------------------------------------------------------------------------
-local win
-local function CopyWindow(text)
-  if not win then
-    win = CreateFrame("Frame", "FCOCopyFrame", UIParent, "BackdropTemplate")
-    win:SetSize(460, 170); win:SetPoint("CENTER", 0, 120); win:SetFrameStrata("DIALOG")
-    win:SetBackdrop({ bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background",
-      edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border", tile = true, tileSize = 32, edgeSize = 32,
-      insets = { left = 11, right = 12, top = 12, bottom = 11 } })
-    win:SetMovable(true); win:EnableMouse(true); win:RegisterForDrag("LeftButton")
-    win:SetScript("OnDragStart", win.StartMoving); win:SetScript("OnDragStop", win.StopMovingOrSizing)
-    local title = win:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-    title:SetPoint("TOP", 0, -18); title:SetText("Send to Claude")
-    win.hint = win:CreateFontString(nil, "OVERLAY", "GameFontHighlightLarge")
-    win.hint:SetPoint("TOP", 0, -44)
-    local eb = CreateFrame("EditBox", nil, win, "InputBoxTemplate")
-    eb:SetSize(380, 24); eb:SetPoint("TOP", 0, -78); eb:SetAutoFocus(true); eb:SetMaxLetters(0)
-    eb:SetScript("OnEscapePressed", function() win:Hide() end)
-    eb:SetScript("OnEnterPressed", function(self)
-      win.hint:SetText("|cffff5050Not Enter:|r press |cffffd100Ctrl+C|r to send"); self:HighlightText()
-    end)
-    eb:SetScript("OnTextChanged", function(self, user) if user then self:SetText(win.text); self:HighlightText() end end)
-    eb:SetScript("OnKeyDown", function(self, key)
-      if key == "C" and IsControlKeyDown() then
-        C_Timer.After(0.15, function() win:Hide(); say("message copied, FCO is sending it to Claude.") end)
-      end
-    end)
-    win.edit = eb
-    local note = win:CreateFontString(nil, "OVERLAY", "GameFontDisable")
-    note:SetPoint("BOTTOM", 0, 22); note:SetText("Esc = cancel. Tip: the FCO window on your screen is quicker for chatting.")
-    tinsert(UISpecialFrames, "FCOCopyFrame")
-  end
-  win.text = text
-  win.hint:SetText("Press |cffffd100Ctrl+C|r to send it")
-  win:Show()
-  win.edit:SetText(text); win.edit:SetFocus(); win.edit:HighlightText(); win.edit:SetCursorPosition(0); win.edit:HighlightText()
-end
-
-local function Header(kind)
-  local name, realm = UnitFullName("player")
-  return "FCO1|" .. kind .. "|" .. (name or "?") .. "-" .. (realm or GetRealmName() or "?")
-end
-
----------------------------------------------------------------------------------------------
 -- Chat tabs:  General (everything but Trade) | Combat Log | Channels (/1 /2 /3) | Local |
---             Party | Whispers | Loot (gathering, levels, money, skills + local + party)
+--             Party | Whispers | Loot (only YOUR loot, crafting, gathering, money, xp, skills)
 ---------------------------------------------------------------------------------------------
 local LOCAL = { "SAY", "YELL", "EMOTE", "TEXT_EMOTE" }
 local PARTY = { "PARTY", "PARTY_LEADER", "RAID", "RAID_LEADER", "RAID_WARNING", "INSTANCE_CHAT", "INSTANCE_CHAT_LEADER" }
@@ -418,7 +378,7 @@ local function SetupChat()
   f = NewTab("Local");    if f then Groups(f, LOCAL) end
   f = NewTab("Party");    if f then Groups(f, PARTY) end
   f = NewTab("Whispers"); if f then Groups(f, WHISPER) end
-  f = NewTab("Loot");     if f then Groups(f, LOOT); Groups(f, LOCAL); Groups(f, PARTY) end
+  f = NewTab("Loot");     if f then Groups(f, LOOT) end
 
   -- General: everything except the Trade channel
   local gen = ChatFrame1
@@ -434,6 +394,36 @@ local function SetupChat()
   say("chat tabs ready: General, Combat Log, Channels, Local, Party, Whispers, Loot.")
 end
 
+-- Loot tab shows only YOUR loot, crafting, gathering and money: other players' lines are hidden there
+-- (they still show in General). Works by the tab's name, so it survives reloads.
+local function IsLootTab(frame)
+  local id = frame and frame.GetID and frame:GetID()
+  return id and GetChatWindowInfo and (GetChatWindowInfo(id)) == "Loot"
+end
+local me = UnitName("player")
+local function OthersOnly(frame, event, msg, who, ...)
+  if not IsLootTab(frame) or type(msg) ~= "string" then return false end
+  if msg:find("^You") or msg:find("^Your ") then return false end         -- "You receive loot", "You create", "Your share"
+  local name = who and who ~= "" and (Ambiguate and Ambiguate(who, "short") or who:match("^[^-]+"))
+  if name and name == (me or UnitName("player")) then return false end
+  return true                                                              -- someone else's line: hide it in Loot
+end
+local fix = CreateFrame("Frame")                -- older Loot tabs also had Say/Party chat: take those out
+fix:RegisterEvent("PLAYER_ENTERING_WORLD")
+fix:SetScript("OnEvent", function()
+  for i = 1, NUM_CHAT_WINDOWS or 10 do
+    local f = _G["ChatFrame" .. i]
+    if IsLootTab(f) then
+      for _, list in ipairs({ LOCAL, PARTY }) do for _, gname in ipairs(list) do try(ChatFrame_RemoveMessageGroup, f, gname) end end
+    end
+  end
+end)
+if ChatFrame_AddMessageEventFilter then
+  for _, e in ipairs({ "CHAT_MSG_LOOT", "CHAT_MSG_TRADESKILLS", "CHAT_MSG_OPENING", "CHAT_MSG_CURRENCY", "CHAT_MSG_MONEY" }) do
+    ChatFrame_AddMessageEventFilter(e, OthersOnly)
+  end
+end
+
 StaticPopupDialogs["FCO_CHAT_SETUP"] = {
   text = "FCO: organize your chat into tabs?\n\nGeneral (all but Trade), Combat Log, Channels (/1 /2 /3), Local, Party, Whispers, Loot.\n\nYour extra chat tabs (3 and up) are replaced.",
   button1 = YES or "Yes", button2 = NO or "No",
@@ -447,13 +437,13 @@ local function Slash(msg)
   msg = strtrim(msg or "")
   local cmd = msg:lower()
   if cmd == "" or cmd == "help" then
-    say("|cffffffff/fco detect|r = send your character to Claude  ·  |cffffffff/fco your question|r = ask Claude  ·  |cffffffff/fco chat|r = organize chat tabs")
+    say("|cffffffff/fco detect|r = send your character to Forever Claude Overlay  ·  |cffffffff/fco chat|r = organize chat tabs.  Ask Claude in the FCO window on your screen.")
   elseif cmd == "detect" then
     StaticPopup_Show("FCO_DETECT")
   elseif cmd == "chat" then
     StaticPopup_Show("FCO_CHAT_SETUP")
   else
-    CopyWindow(Header("MSG") .. "|" .. msg)
+    say("unknown command. |cffffffff/fco detect|r or |cffffffff/fco chat|r. To ask Claude, use the FCO window on your screen.")
   end
 end
 

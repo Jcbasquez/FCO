@@ -1,6 +1,6 @@
 ====================================================================
   FOREVER CLAUDE OVERLAY (FCO)
-  Version 1.4.0   |   Created by JB on December 8, 2026
+  Version 1.5.0   |   Created by JB on December 8, 2026
 ====================================================================
 
 FCO is a chat window that sits on top of World of Warcraft (made for
@@ -53,6 +53,9 @@ without alt-tabbing out of the game.
   Highlighter ....... Drag a box on your screen. Your next message
                       asks Claude to focus on that spot. FCO keeps
                       only your last highlight (focus.png).
+                      When Claude asks for a highlight, tap the word
+                      "highlighter" in its answer: draw the box and
+                      Claude answers by itself.
   Picture ........... Photo library: see your last 5 photos
   Camera + plane .... Take a photo AND send it with your message
   Copy sheets ....... Copy the macro from Claude's last answer,
@@ -99,21 +102,19 @@ without alt-tabbing out of the game.
   IN-GAME COMMANDS  (FCO addon)
 --------------------------------------------------------------------
 
-  /fco your question ... Ask Claude from WoW chat
   /fco detect .......... Send your character (click Yes; UI reloads)
   /fco chat ............ Sort your chat into tabs: General
                          (everything but Trade), Combat Log,
                          Channels (/1 /2 /3), Local, Party,
-                         Whispers, Loot (loot, money, skills, XP
-                         plus local and party). Asks first.
+                         Whispers, Loot (only your own loot,
+                         crafting, money, skills, XP). Asks first.
   /fco help ............ List the commands
   (/claude works the same as /fco)
 
   How the addon talks to FCO: only through things you do yourself.
   /fco detect saves your character when the UI reloads; FCO reads
-  that saved file. /fco your question opens a small window: press
-  Ctrl+C (not Enter) and FCO sends it. FCO never types or clicks
-  in WoW, so it stays within the game's rules.
+  that saved file. You ask Claude in the FCO window. FCO never
+  types or clicks in WoW, so it stays within the game's rules.
 
 
 --------------------------------------------------------------------
@@ -188,8 +189,17 @@ without alt-tabbing out of the game.
   UNINSTALL
 --------------------------------------------------------------------
 
-  Windows Settings > Apps > Forever Claude Overlay > Uninstall.
-  It asks whether to keep your profiles and chat history.
+  Don't like it? Removing it takes one click. Open the uninstaller any
+  of these ways:
+    - right-click FCO > Uninstall FCO
+    - Windows Settings > Apps > Forever Claude Overlay > Uninstall
+    - Start menu > Forever Claude Overlay > Uninstall FCO
+    - double-click Uninstall.cmd in the FCO folder
+  It removes the program, its shortcuts, the WoW addon (and the
+  addon's saved data), the Apps entry and the temporary photos.
+  Tick "Keep my chat, profiles and settings" to keep those for a
+  reinstall. Only files FCO made are deleted. AutoHotkey stays: remove
+  it in Settings > Apps if nothing else uses it.
 
 
 ====================================================================

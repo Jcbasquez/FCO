@@ -18,7 +18,7 @@ try {
     $src = "$tmp\x"
     if (-not (Test-Path "$src\FCO.ahk")) { $src = (Get-ChildItem "$tmp\x" -Directory | Select-Object -First 1).FullName }
     if (-not (Test-Path "$src\FCO.ahk")) { throw 'The download does not look like FCO.' }
-    foreach ($f in 'FCO.ahk', 'Capture.ps1', 'wait-next.ps1', 'CLAUDE.md', 'Uninstall.ps1', 'README.txt', 'CHANGES.txt', 'Update.ps1', 'Install.ps1', 'Install.cmd') {
+    foreach ($f in 'FCO.ahk', 'Capture.ps1', 'wait-next.ps1', 'CLAUDE.md', 'Uninstall.ps1', 'README.txt', 'CHANGES.txt', 'Update.ps1', 'Install.ps1', 'Install.cmd', 'Uninstall.cmd') {
         if (Test-Path "$src\$f") { Copy-Item "$src\$f" $dir -Force }
     }
     if (Test-Path "$src\.claude") { Copy-Item "$src\.claude" $dir -Recurse -Force }
@@ -29,7 +29,16 @@ try {
     }
     $info.version = $Version
     $info | ConvertTo-Json | Set-Content "$dir\install.json" -Encoding UTF8
-    try { Set-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\FCO' DisplayVersion $Version } catch { }
+    $reg = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\FCO'
+    $un = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$dir\Uninstall.ps1`""
+    try {
+        Set-ItemProperty $reg DisplayVersion $Version
+        Set-ItemProperty $reg UninstallString "powershell.exe $un"
+        Set-ItemProperty $reg QuietUninstallString "powershell.exe $un -Quiet"
+    } catch { }
+    # older installs opened the uninstaller as a text window: point the Start menu shortcut at the new one
+    $lnk = Join-Path ([Environment]::GetFolderPath('Programs')) 'Forever Claude Overlay\Uninstall FCO.lnk'
+    if (Test-Path $lnk) { try { $l = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk); $l.Arguments = $un; $l.Save() } catch { } }
     Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
     Write-Host "Done. FCO $Version is starting. In WoW, type /reload to load the new addon." -ForegroundColor Green
 } catch {
