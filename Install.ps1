@@ -175,7 +175,8 @@ if (-not (YesNo 'Install now?' $true)) { Fail 'Setup cancelled. Nothing was chan
 $ver = if ((Get-Content (Join-Path $src 'FCO.ahk') -Raw) -match 'FCO_VERSION := "([\d.]+)"') { $Matches[1] } else { '0.0.0' }
 Head 'Installing'
 Get-Process FCO -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$dir*" } | Stop-Process -Force
-foreach ($f in 'FCO.ahk', 'Capture.ps1', 'wait-next.ps1', 'CLAUDE.md', 'Uninstall.ps1', 'README.txt', 'CHANGES.txt', 'Update.ps1', 'Install.ps1', 'Install.cmd') {
+foreach ($f in 'FCO.ahk', 'Capture.ps1', 'wait-next.ps1', 'CLAUDE.md', 'Uninstall.ps1', 'README.txt', 'CHANGES.txt', 'Update.ps1', 'Install.ps1', 'Install.cmd', 'game-notes.md') {
+    if ($f -eq 'game-notes.md' -and (Test-Path (Join-Path $dir $f))) { continue }   # keep Claude's research on reinstall
     if (Test-Path (Join-Path $src $f)) { Copy-Item (Join-Path $src $f) $dir -Force }
 }
 Copy-Item $ahk (Join-Path $dir 'FCO.exe') -Force           # FCO.exe runs FCO.ahk (same name) automatically
@@ -235,9 +236,9 @@ Say 'Registered in Windows Settings > Apps (for uninstalling).' Green
 Head 'Done!'
 Say 'How to use it:' White
 Say '  1. Start "Forever Claude Overlay". Press Scroll Lock to show / hide it (another key can be picked in its settings).'
-Say '  2. If it says "Claude offline", click that text: it starts Claude for you. Keep that Claude window open (minimized is fine).'
+Say '  2. If it says "Start Claude" (top right), click it: it starts Claude for you. Keep that Claude window open (minimized is fine).'
 Say '     The first time, Claude asks you to trust the FCO folder: choose Yes.'
-Say '  3. In WoW: /fco detect (character), /fco your question, /fco chat (chat tabs). Press Ctrl+C in the window the addon opens.'
+Say '  3. In WoW: /reload, then /fco detect and click Yes (your character becomes a profile). /fco chat = chat tabs.'
 Say "  Program folder: $dir"
 if (-not $Quiet) { Start-Process notepad.exe """$dir\README.txt""" }   # the setup guide + manual
 if (-not $NoLaunch -and (YesNo 'Start FCO now?' $true)) { Start-Process $exe -WorkingDirectory $dir }

@@ -1,6 +1,6 @@
 ====================================================================
   FOREVER CLAUDE OVERLAY (FCO)
-  Version 1.1.0   |   Created by JB on December 8, 2026
+  Version 1.2.0   |   Created by JB on December 8, 2026
 ====================================================================
 
 FCO is a chat window that sits on top of World of Warcraft (made for
@@ -33,10 +33,12 @@ without alt-tabbing out of the game.
    (At the character screen, make sure "FCO" is ticked under AddOns.)
 
 4. ADD YOUR CHARACTER
-   In WoW type:  /fco detect
-   A small window opens with your character's info highlighted.
-   Press Ctrl+C. FCO takes it from there and makes a profile.
-   Now Claude knows your class, level, gear, talents and stats.
+   In WoW type:  /fco detect   and click Yes.
+   Your game UI reloads for a few seconds (that's how WoW lets addons
+   save data). FCO picks it up and makes a profile for that character.
+   Now Claude knows your gear, talents, stats, spells, action bars,
+   macros, bags, reputation, quests and more. It refreshes by itself
+   every time you log out or /reload.
 
 5. ASK SOMETHING
    Show FCO, type a question, press Enter. That's it.
@@ -85,6 +87,8 @@ without alt-tabbing out of the game.
   - Notes: anything Claude should always know ("I play PvP",
     "I'm saving gold for my mount").
   Claude reads your active profile with every message.
+  Profiles are named after the character: Teen Titans (full name) or
+  Teen (first name only), set in Settings > Profile.
   Switch, update, create, rename or delete profiles from the menu.
 
 
@@ -93,7 +97,7 @@ without alt-tabbing out of the game.
 --------------------------------------------------------------------
 
   /fco your question ... Ask Claude from WoW chat
-  /fco detect .......... Send your character to your profile
+  /fco detect .......... Send your character (click Yes; UI reloads)
   /fco chat ............ Sort your chat into tabs: General
                          (everything but Trade), Combat Log,
                          Channels (/1 /2 /3), Local, Party,
@@ -102,9 +106,11 @@ without alt-tabbing out of the game.
   /fco help ............ List the commands
   (/claude works the same as /fco)
 
-  WoW addons can't send data out of the game by themselves, so the
-  addon shows a small window with the text highlighted. Press
-  Ctrl+C: the window closes and FCO picks it up.
+  How the addon talks to FCO: only through things you do yourself.
+  /fco detect saves your character when the UI reloads; FCO reads
+  that saved file. /fco your question opens a small window: press
+  Ctrl+C (not Enter) and FCO sends it. FCO never types or clicks
+  in WoW, so it stays within the game's rules.
 
 
 --------------------------------------------------------------------
@@ -132,6 +138,9 @@ without alt-tabbing out of the game.
   - Requirements: Windows 10 or 11, AutoHotkey v2 (the installer
     gets it for you), Claude Code with a Claude Pro or Max plan
     (or an API key), and WoW: Forever for the addon.
+  - Screen marks: when Claude answers about a photo it can draw a green
+    box over your screen around what it means (an item, a button).
+    It's only a picture on top: nothing is sent to WoW.
   - Cost: each message uses your normal Claude usage. While it
     waits for you, Claude uses nothing.
   - Privacy: everything stays on your PC. Photos and messages only
@@ -155,8 +164,8 @@ without alt-tabbing out of the game.
                               at https://claude.com/claude-code
   /fco does nothing in WoW .. /reload, and check the FCO addon is
                               ticked at the character screen.
-  Ctrl+C did nothing ........ Make sure FCO is running before you
-                              press Ctrl+C.
+  Character didn't arrive ... Make sure FCO is running, then /fco
+                              detect again and click Yes.
   Wrong character in profile  Person icon > Auto-detect & update.
 
 
@@ -181,6 +190,6 @@ without alt-tabbing out of the game.
 
 
 ====================================================================
-  Forever Claude Overlay 1.1.0, created by JB on December 8, 2026.
+  Forever Claude Overlay 1.2.0, created by JB on December 8, 2026.
   Not made by or affiliated with Blizzard Entertainment or Anthropic.
 ====================================================================

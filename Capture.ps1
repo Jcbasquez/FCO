@@ -1,4 +1,4 @@
-# Takes a screenshot for Claude Link: the main screen, or with -WoW just the WoW window.
+﻿# Takes a screenshot for Claude Link: the main screen, or with -WoW just the WoW window.
 # Saves to a temp name first, then renames, so Claude never opens a half-written picture.
 param([Parameter(Mandatory)][string]$Out, [switch]$WoW)
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
@@ -25,3 +25,5 @@ $tmp = "$Out.part"
 $bmp.Save($tmp, [System.Drawing.Imaging.ImageFormat]::Png)
 $gfx.Dispose(); $bmp.Dispose()
 Move-Item -LiteralPath $tmp -Destination $Out -Force
+# where on the screen the photo was taken, so FCO can draw Claude's marks in the right place
+Set-Content "$Out.rect" "$($b.X) $($b.Y) $($b.Width) $($b.Height)"

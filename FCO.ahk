@@ -2,7 +2,7 @@
 #SingleInstance Force
 ; VERSION: MAJOR.MINOR.PATCH. PATCH = fixes only, MINOR = new features, MAJOR = big overhaul.
 ; This line is the only place the version lives (the installer and updater read it from here).
-FCO_VERSION := "1.1.0"
+FCO_VERSION := "1.2.0"
 FCO_REPO := "jcbasquez/FCO"                     ; GitHub repo that hosts the releases
 ; ============================================================================================
 ;  Forever Claude Overlay (FCO)  -  a Blizzard-style chat panel for talking to Claude in WoW.
@@ -14,7 +14,7 @@ FCO_REPO := "jcbasquez/FCO"                     ; GitHub repo that hosts the rel
 ;  block from Claude's last answer, e.g. a macro), QUICK (ready-made questions).
 ;  Title bar: person = profiles, gear = settings, - = fold, square = tall chat, x = hide.
 ;  In WoW (FCO addon): /fco message = send to Claude; /fco detect = character data; /fco chat =
-;  organize chat tabs. The addon shows the text highlighted: press Ctrl+C and FCO takes it from there.
+;  organize chat tabs. /fco detect reloads the UI once; FCO then reads the addon's saved data (WTF\...\SavedVariables\FCO.lua).
 ;
 ;  Claude side: see CLAUDE.md. Claude writes status.txt and reply.txt; messages go to inbox.txt.
 ; ============================================================================================
@@ -35,7 +35,7 @@ for fl in [F.inbox, F.status, F.reply]
 
 ; ---------------- settings ----------------
 DEF := Map(
-    "FollowScrollLock", 1, "OnlyOverWoW", 0, "TypeOnOpen", 1, "HideAfterSend", 0, "PopOnReply", 1, "FadeIdle", 1, "CheckUpdates", 1, "SkipVersion", "", "LastVersion", "",
+    "FollowScrollLock", 1, "OnlyOverWoW", 0, "TypeOnOpen", 1, "HideAfterSend", 0, "PopOnReply", 1, "FadeIdle", 1, "CheckUpdates", 1, "SkipVersion", "", "LastVersion", "", "LastCharTime", 0, "ProfileNames", "Full name",
     "LockPos", 0, "CapsKeys", 0, "ShowKey", "Scroll Lock",
     "Theme", "Horde", "Opacity", 95, "Scale", "Normal", "Font", "Friz Quadrata TT", "FontSize", 10,
     "HistNormal", 150, "HistBig", 420, "PanelWidth", 410, "LibSize", "Medium",
@@ -50,6 +50,7 @@ CHOICES := Map(
     "Scale", ["Small", "Normal", "Large"],
     "PanelWidth", [360, 410, 480, 560, 640],
     "LibSize", ["Small", "Medium", "Large", "Huge"],
+    "ProfileNames", ["Full name", "First name"],
     "ShowKey", ["Scroll Lock", "Ctrl + ``", "Ctrl + Space", "Alt + Z", "F12"],
     "UniSize", [9, 10, 11, 12, 13, 14, 16],
     "FontSize", [9, 10, 11, 12, 13],
@@ -73,7 +74,7 @@ if !FileExist(F.quick)
 
 st := {collapsed: false, big: IniRead(F.pos, "pos", "big", 0) + 0, shown: false, typing: false, waiting: false
     , capturing: false, menuOpen: false, popup: false, lastReply: "", unread: false, stamps: Map()
-    , prevWin: 0, connT: "", histText: "", W: 410, H: 300, settings: 0, typeAt: 0, limitUntil: "", limitBack: false, limG: 0
+    , prevWin: 0, connT: "", histText: "", W: 410, H: 300, settings: 0, typeAt: 0, limitUntil: "", limitBack: false, limG: 0, marks: []
     , photoNum: 0, photos: [], lib: 0, libBg: 0, detectMode: "", libIdx: 1, libW: 0, libH: 0, libPic: 0, libBadge: 0, libCount: 0}
 
 ; ---------------- the panel ----------------
@@ -199,6 +200,9 @@ SetTimer CheckFiles, 400
 SetTimer Follow, 120
 SetTimer UpdateConn, 600
 SetTimer FadeTick, 50
+SetTimer RenameForNaming, -800                    ; profile names follow Settings > Profile > Profile names
+SetTimer CharWatch, 3000                          ; character data saved by the WoW addon (one timer only:
+                                                  ; a 2nd SetTimer on the same function would replace this one)
 ; Out-of-usage grey-out + countdown: PAUSED (not finished). Turn on with: SetTimer LimitCheck, 10000 / SetTimer LimitShow, 1000
 for w in [g]
     DllCall("dwmapi\DwmSetWindowAttribute", "Ptr", w.Hwnd, "UInt", 33, "Int*", 3, "UInt", 4)   ; Windows 11: soft rounded corners + shadow
@@ -216,6 +220,7 @@ if (S["LastVersion"] != FCO_VERSION) {             ; just installed or updated
     SetS("LastVersion", FCO_VERSION)
 }
 
+~*ScrollLock Up::Follow()                         ; react the instant the light changes
 #HotIf st.typing && WinActive("ahk_id " g.Hwnd)
 Enter::SendChat()
 NumpadEnter::SendChat()
@@ -234,6 +239,8 @@ Follow() {
     if want && S["OnlyOverWoW"] && !(WinActive("ahk_exe Wow.exe") || WinActive("ahk_id " g.Hwnd))
         want := false
     if want && !st.shown {
+        if st.HasOwnProp("opFull")                 ; come back at full strength (no faded flash)
+            st.alpha := st.opFull, WinSetTransparent(st.alpha, g)
         g.Show("NoActivate")
         st.shown := true
         KeepOnScreen()
@@ -241,12 +248,12 @@ Follow() {
             StartTyping()
         st.popup := false
     } else if !want && st.shown {
-        if st.typing
-            StopTyping()
-        g.Hide()
+        g.Hide()                                   ; hide first, then hand the keyboard back: no flash
         st.shown := false
         if st.lib
             CloseLibrary()
+        if st.typing
+            StopTyping()
     }
     if st.typing && A_TickCount - st.typeAt > 1000 && !WinActive("ahk_id " g.Hwnd) {   ; clicked away: stop typing, keep the text
         st.typing := false
@@ -307,6 +314,7 @@ BackToGame() {
 }
 
 SendChat(withShot := false) {
+    ClearMarks()
     if Limited()
         return Tip("Claude is out of usage until " FormatTime(st.limitUntil, "h:mm tt") ". Your text is kept.")
     text := Trim(StrReplace(StrReplace(inp.Value, "`r"), "`n", " "))
@@ -406,8 +414,11 @@ Capture() {
     }
     st.photoNum := num
     st.photos.Push(num)
-    while (st.photos.Length > 5)                   ; keep the last 5: the oldest goes
-        try FileDelete PhotoPath(st.photos.RemoveAt(1))
+    while (st.photos.Length > 5) {                 ; keep the last 5: the oldest goes
+        n0 := st.photos.RemoveAt(1)
+        try FileDelete PhotoPath(n0)
+        try FileDelete PhotoPath(n0) ".rect"
+    }
     Tip("Photo #" num " saved to the library.")
     if st.lib {
         CloseLibrary()
@@ -683,8 +694,8 @@ StartDetect(mode) {
     st.detectMode := (mode = "update" && S["Profile"] = "") ? "new" : mode
     ShowPanel()
     SetGem("✗", "FF5050")
-    SetTxt(statusTxt, "In WoW type /fco detect — then press Ctrl+C in the window that opens.")
-    AddHist("Note", "Waiting for your character: in WoW type /fco detect, then press Ctrl+C. (Needs the FCO addon.)")
+    SetTxt(statusTxt, "In WoW type /fco detect and click Yes.")
+    AddHist("Note", "Waiting for your character: in WoW type /fco detect and click Yes. Your game UI reloads for a moment, then your character shows up here. (Needs the FCO addon.)")
 }
 
 FirstRun() {
@@ -708,6 +719,8 @@ ClipIn(type) {
     if (SubStr(t, 1, 5) != "FCO1|")
         return
     nl := InStr(t, "`n")
+    if (!nl && RegExMatch(t, "s)^FCO1\|MSG\|[^|]*\|(.*)$", &mm))     ; one-line message from the addon window
+        t := "FCO1|MSG|x`n" mm[1], nl := InStr(t, "`n")
     head := StrSplit(nl ? SubStr(t, 1, nl - 1) : t, "|")
     body := nl ? SubStr(t, nl + 1) : ""
     kind := head.Length >= 2 ? Trim(head[2], " `r") : ""
@@ -726,17 +739,103 @@ ClipIn(type) {
     }
 }
 
-ImportChar(who, body) {
+; Profile name for a character: "Teen Titans" (full) or "Teen" (first name), per Settings > Profile.
+CharProfileName(name, realm) => SafeName(S["ProfileNames"] = "First name" || realm = "" ? name : name " " realm)
+
+; Switching the naming style renames existing character profiles (links and notes are kept).
+RenameForNaming() {
+    for pn in ListProfiles() {
+        pr := ReadProfile(pn)
+        if !RegExMatch(pr.char, "m)^name=(.+)$", &a)
+            continue
+        realm := RegExMatch(pr.char, "m)^realm=(.+)$", &b) ? Trim(b[1], " `r") : ""
+        want := CharProfileName(Trim(a[1], " `r"), realm)
+        if (want = pn || FileExist(ProfilePath(want)))
+            continue
+        try FileMove ProfilePath(pn), ProfilePath(want)
+        if (S["Profile"] = pn)
+            SetProfile(want)
+    }
+    if st.HasOwnProp("profHead") && st.settings
+        try SetTxt(st.profHead, "Profile: " (S["Profile"] = "" ? "(none)" : S["Profile"]))
+}
+
+ImportChar(who, body, quiet := false) {
     name := RegExMatch(body, "m)^name=(.+)$", &m) ? Trim(m[1], " `r") : StrSplit(who, "-")[1]
-    target := (st.detectMode = "update" && S["Profile"] != "") ? S["Profile"] : SafeName(name)
+    realm := RegExMatch(body, "m)^realm=(.+)$", &rm) ? Trim(rm[1], " `r") : ""
+    want := CharProfileName(name, realm), other := SafeName(want = SafeName(name) ? name " " realm : name)
+    if (realm != "" && !FileExist(ProfilePath(want)) && FileExist(ProfilePath(other)))
+        try FileMove ProfilePath(other), ProfilePath(want)   ; same character, other naming style: keep its links & notes
+    target := (st.detectMode = "update" && S["Profile"] != "" && S["Profile"] != other) ? S["Profile"] : want
+    isNew := !FileExist(ProfilePath(target))
     p := ReadProfile(target)
     p.char := "detected=" FormatTime(, "yyyy-MM-dd HH:mm") "`n" Trim(StrReplace(body, "`r"), "`n ")
     WriteProfile(target, p)
     SetProfile(target)
     st.detectMode := ""
     SetGem("✓", "50E070")
-    SetTxt(statusTxt, "Character saved to profile " target ".")
-    AddHist("Note", "Character data for " target " saved. Claude uses it from your next message on.")
+    SetTxt(statusTxt, "Character " target " is up to date.")
+    if quiet
+        return
+    ; you asked for it: fresh chat, then a clear "it worked" message
+    lv := RegExMatch(body, "m)^level=(\d+)", &a) ? "level " a[1] " " : "", cl := RegExMatch(body, "m)^class=(.+)$", &b) ? Trim(b[1], " `r") : ""
+    st.histText := ""
+    try FileDelete F.hist
+    st.popup := true                               ; show it, but don't steal the keyboard from WoW
+    ShowPanel()
+    AddHist("Guide", "✓ Profile " target (isNew ? " created" : " updated") " and ready to use (" lv cl ").")
+    AddHist("Guide", "Claude now knows this character's gear, talents, stats, spells, action bars, macros, bags, reputation and quests, and reads them with every message. It refreshes by itself each time you log out or /reload.")
+    AddHist("Guide", "Profiles (person icon): one per character. Add guide LINKS and NOTES there (Edit links & notes) so Claude follows your build and goals. Switch characters from the same menu.")
+    AddHist("Guide", "New to FCO? Click the ? icon for the guide. Settings are under the gear icon. Ask your first question below!")
+}
+
+; ---------------- character data from the WoW addon ----------------
+; WoW saves the addon's data to WTF\Account\<account>\SavedVariables\FCO.lua on /reload or logout.
+; FCO checks that file's time every few seconds (no Claude usage) and imports a newer report.
+SVFiles() {
+    static list := [], at := 0
+    if (at && A_TickCount - at < 60000)
+        return list
+    at := A_TickCount, list := []
+    try js := FileRead(DIR "\install.json", "UTF-8")
+    catch
+        return list
+    pos := 1
+    while RegExMatch(js, '"([^"]+?)\\\\Interface\\\\AddOns\\\\FCO"', &m, pos) {
+        pos := m.Pos + m.Len
+        Loop Files StrReplace(m[1], "\\", "\") "\WTF\Account\*", "D"
+            if FileExist(A_LoopFileFullPath "\SavedVariables\FCO.lua")
+                list.Push(A_LoopFileFullPath "\SavedVariables\FCO.lua")
+    }
+    return list
+}
+
+CharWatch() {
+    static seen := Map()
+    for f in SVFiles() {
+        try tm := FileGetTime(f, "M")
+        catch
+            continue
+        if (seen.Has(f) && seen[f] = tm)
+            continue
+        seen[f] := tm
+        try txt := FileRead(f, "UTF-8")
+        catch
+            continue
+        if !RegExMatch(txt, '\["charTime"\]\s*=\s*(\d+)', &ct) || ct[1] + 0 <= S["LastCharTime"] + 0
+            continue
+        if !RegExMatch(txt, 's)\["char"\]\s*=\s*"((?:[^"\\]++|\\.)*+)"', &cm)
+            continue
+        SetS("LastCharTime", ct[1])
+        ImportChar("", LuaUnescape(cm[1]), !RegExMatch(txt, '\["charManual"\]\s*=\s*true'))
+    }
+}
+
+LuaUnescape(s) {
+    s := StrReplace(s, "\\", Chr(1))
+    s := StrReplace(s, "\`n", "`n"), s := StrReplace(s, "\n", "`n"), s := StrReplace(s, "\r", "")
+    s := StrReplace(s, "\t", "`t"), s := StrReplace(s, '\"', '"')
+    return StrReplace(s, Chr(1), "\")
 }
 
 ; ============================================================================================
@@ -751,6 +850,7 @@ CheckFiles() {
             return
         if (text = "")
             return
+        ShowMarks(&text)                           ; [mark ...] = draw a box on screen (nothing goes to the game)
         st.lastReply := text
         AddHist("Claude", text)
         SetWaiting(false)
@@ -1180,6 +1280,7 @@ LABELS := Map(
     "LockPos", "Lock the panel in place (no dragging)",
     "FadeIdle", "Fade when not in use (full again on mouse-over)",
     "CheckUpdates", "Check for updates when FCO starts",
+    "ProfileNames", "Profile names (Full = Name Realm)",
     "CapsKeys", "Home-key shortcuts (Home + C / Enter / H / M)", "ShowKey", "Show / hide key",
     "Theme", "Theme", "Opacity", "Opacity %", "Scale", "Overall size", "FontSize", "Text size (theme mode)",
     "PanelWidth", "Panel width", "LibSize", "Photo library size", "UniSize", "Text size",
@@ -1240,7 +1341,7 @@ OpenSettings(page := "General") {
     AddCycle(sg, "General", "ShowKey", cx, y), y += 34
     for k in ["FollowScrollLock", "TypeOnOpen", "HideAfterSend", "PopOnReply", "FadeIdle", "CheckUpdates", "OnlyOverWoW", "LockPos", "CapsKeys"]
         AddToggle(sg, "General", k, cx, y), y += 30
-    Note("General", cx, y + 6, 370, 100, "Keys: the show / hide key above (no Scroll Lock on your keyboard? pick another).  Enter = send, Esc = cancel.`nIn WoW (FCO addon): /fco message = send to Claude, /fco detect = character, /fco chat = organize chat tabs. Press Ctrl+C in the window the addon opens.")
+    Note("General", cx, y + 6, 370, 100, "Keys: the show / hide key above (no Scroll Lock on your keyboard? pick another).  Enter = send, Esc = cancel.`nIn WoW (FCO addon): /fco detect = send your character (UI reloads once), /fco message = ask Claude (press Ctrl+C in its window), /fco chat = organize chat tabs.")
 
     ; --- Look ---
     y := cy
@@ -1317,7 +1418,8 @@ OpenSettings(page := "General") {
     y += 78
     AddBtn(sg, "Profile", "SAVE PROFILE", cx, y, 140, (*) => SaveProfileEdits())
     AddBtn(sg, "Profile", "DETECT CHARACTER", cx + 150, y, 170, (*) => (CloseSettings(), StartDetect("update")))
-    y += 34
+    y += 38
+    AddCycle(sg, "Profile", "ProfileNames", cx, y), y += 36
     Note("Profile", cx, y, 370, 30, "Chat tabs: type /fco chat in WoW to split your chat into tabs (Channels, Local, Party, Whispers, Loot, General).")
 
     ; --- Ask Claude ---
@@ -1418,6 +1520,8 @@ CycleSetting(key, val, dir, *) {
         DrawSettingsFrame(st.curPage)
     if (key = "ShowKey")
         ApplyShowKey()
+    if (key = "ProfileNames")
+        RenameForNaming()
     ApplyLook()
 }
 
@@ -1590,7 +1694,9 @@ IN WOW (FCO addon)
   /fco your question: ask Claude from WoW chat
   /fco detect: send your character (gear, talents, stats) to your profile
   /fco chat: sort your chat into tabs
-  The addon opens a small window: press Ctrl+C and FCO takes it from there.
+  /fco detect: click Yes, your UI reloads for a moment and FCO gets your character.
+  It also refreshes by itself every time you log out or /reload.
+  /fco message: a small window opens; press Ctrl+C (not Enter) to send.
 
 TIPS
   Type [photo 2] to attach photo #2.
@@ -1625,7 +1731,7 @@ ApplyShowKey() {
         try Hotkey cur, "Off"
     cur := keys.Has(S["ShowKey"]) ? keys[S["ShowKey"]] : ""
     if (cur != "")
-        Hotkey cur, (*) => SetScrollLockState(GetKeyState("ScrollLock", "T") ? "Off" : "On"), "On"
+        Hotkey cur, (*) => (SetScrollLockState(GetKeyState("ScrollLock", "T") ? "Off" : "On"), Follow()), "On"
 }
 
 ; ---------------- out of Claude usage: grey the panel out and count down to the reset ----------------
@@ -1796,6 +1902,56 @@ TextWidth(txt, size, face, bold := false) {        ; pixel width of a text, to p
     return NumGet(sz, 0, "Int")
 }
 
+; ---------------- screen marks ----------------
+; Claude can point at something in a photo:  [mark 3: x=41.5 y=62 w=4 h=6 Buy this ring]
+; (percent of photo 3: top-left corner and size). FCO draws a glowing box with the label over your
+; screen at that spot. It's only a picture on top: click-through, nothing is sent to WoW.
+ShowMarks(&text) {
+    ClearMarks()
+    n := 0, pos := 1
+    while RegExMatch(text, "i)\[mark\s+(\d+)\s*:\s*x=([\d.]+)%?\s+y=([\d.]+)%?\s+w=([\d.]+)%?\s+h=([\d.]+)%?\s*([^\]]*)\]", &m, pos) {
+        pos := m.Pos + m.Len
+        rc := [0, 0, A_ScreenWidth, A_ScreenHeight]
+        try {
+            r := StrSplit(Trim(FileRead(PhotoPath(m[1]) ".rect"), " `r`n"), " ")
+            if (r.Length = 4)
+                rc := [r[1] + 0, r[2] + 0, r[3] + 0, r[4] + 0]
+        }
+        DrawMark(Round(rc[1] + rc[3] * m[2] / 100), Round(rc[2] + rc[4] * m[3] / 100)
+            , Max(14, Round(rc[3] * m[4] / 100)), Max(14, Round(rc[4] * m[5] / 100)), Trim(m[6]))
+        n++
+    }
+    if !n
+        return
+    text := Trim(RegExReplace(text, "i)[ \t]*\[mark\s+\d+\s*:[^\]]*\]"), " `n")
+    text .= "`n(Marked " n " spot" (n > 1 ? "s" : "") " on your screen in green. They disappear in 60 seconds.)"
+    SetTimer ClearMarks, -60000
+}
+
+DrawMark(x, y, w, h, label) {
+    t := 3, pad := 4, col := "3CFF7A"
+    mg := Gui("+AlwaysOnTop -Caption +ToolWindow +E0x20 +E0x08000000", "FCO Mark")
+    mg.BackColor := "010101", mg.MarginX := 0, mg.MarginY := 0
+    lh := 0, lw := 0
+    if (label != "") {
+        mg.SetFont("s10 bold c000000", "Segoe UI")
+        lab := mg.AddText("x0 y0 Background" col " 0x200", " " label " ")
+        lab.GetPos(,, &lw, &lh0), lh := lh0 + 2
+    }
+    BW := w + 2 * (t + pad), BH := h + 2 * (t + pad)
+    for r in [[0, lh, BW, t], [0, lh + BH - t, BW, t], [0, lh, t, BH], [BW - t, lh, t, BH]]
+        mg.AddText("x" r[1] " y" r[2] " w" r[3] " h" r[4] " Background" col)
+    mg.Show("x" x - t - pad " y" Max(0, y - t - pad - lh) " w" Max(BW, lw) " h" BH + lh " NoActivate")
+    WinSetTransColor "010101", mg
+    st.marks.Push(mg)
+}
+
+ClearMarks(*) {
+    for mg in st.marks
+        try mg.Destroy()
+    st.marks := []
+}
+
 SettingsTyping() {
     try return st.settings.FocusedCtrl && st.settings.FocusedCtrl.Type = "Edit"
     return false
@@ -1890,6 +2046,7 @@ RightMenu(wParam, lParam, msg, hwnd) {
     m.Add("Hide  (Scroll Lock)", (*) => HidePanel())
     m.Add()
     m.Add("Reset position", (*) => ResetPos())
+    m.Add("Clear screen marks", (*) => ClearMarks())
     m.Add("Check for updates (version " FCO_VERSION ")", (*) => CheckUpdate(true))
     m.Add("Exit FCO (deletes the photo library)", (*) => ClosePanel())
     st.menuOpen := true

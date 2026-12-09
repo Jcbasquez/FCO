@@ -4,6 +4,26 @@ Version numbers: MAJOR.MINOR.PATCH
   MINOR (1.1.x -> 1.2.0) = new features
   MAJOR (1.x.x -> 2.0.0) = big overhaul
 
+1.2.0  (December 8, 2026)
+  - /fco detect is fixed and much easier: click Yes, the UI reloads for a
+    moment and FCO gets your character. No copy window, no Ctrl+C.
+  - Character data now covers almost everything the game shares: stats,
+    gear (enchants, gems, durability), talents + build codes, spells with
+    ranks, action bars, macros, bags, skills, reputation, quests, buffs,
+    pet, party, PvP, zone and game version
+  - Your character refreshes by itself every logout or /reload
+  - /fco message window: clearer, and Enter tells you to press Ctrl+C
+  - A problem in the addon can no longer leave text stuck in the chat box
+  - Screen marks: Claude can point at things in your photos; FCO draws a
+    green box with a label over your screen (click-through, nothing is
+    sent to WoW). Right-click FCO > Clear screen marks
+  - Profiles are named after your character automatically: full name
+    (Teen Titans) or first name only (Settings > Profile)
+  - When your character arrives: fresh chat with a clear "profile ready"
+    message and tips
+  - Claude keeps a game-notes.md of researched, dated WoW: Forever facts so
+    answers stay current without repeating research
+
 1.1.0  (December 8, 2026)
   - Icons instead of text buttons, with a hint when you hover them
   - Photo library shows one big photo at a time: arrows, (1/5) counter,
