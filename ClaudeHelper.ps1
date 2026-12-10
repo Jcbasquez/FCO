@@ -1,4 +1,4 @@
-# FCO auto-Claude ("background Claude"). FCO starts this, hidden, when Settings > Claude >
+﻿# FCO auto-Claude ("background Claude"). FCO starts this, hidden, when Settings > Claude >
 # "Start Claude in the background with FCO" is on. It waits (for free) for messages from the overlay,
 # answers each one with Claude Code (claude -p: no window, nothing to approve), and stops by itself
 # when FCO closes. One conversation per FCO session, so Claude remembers what you talked about.
@@ -85,6 +85,20 @@ $session = [guid]::NewGuid().ToString()
 $started = $false
 Log "Started. Claude Code: $claude  Conversation: $session"
 
+# Simple questions go to Claude's small, cheaper model (Haiku); anything with a picture, a plan, a
+# comparison or "why" stays on the main model. Settings > Claude > "Simple questions use Claude's
+# cheaper model" (CheapModel=0 in settings.ini turns it off). Idea from RouteLLM-style routers.
+function CheapOn { try { -not ((Get-Content (Join-Path $d 'settings.ini') -Raw) -match '(?m)^CheapModel=0') } catch { $true } }
+function IsSimple($msg) {
+    if ($msg -match '\{photo |\{focus:|\[SHOW ME\]|FEATURE REQUEST|\[P\d') { return $false }
+    $lines = @($msg -split "`n" | Where-Object { $_.Trim() })
+    if ($lines.Count -ne 1) { return $false }
+    $u = (($lines[0] -replace '\{screen = [^}]*\}', '') -replace '^[\d:]+ \| (\[profile: [^\]]*\] )?', '').Trim()
+    if ($u.Length -gt 90) { return $false }
+    if ($u -match '(?i)\b(why|build|plan|compare|best|rotation|talents?|upgrade|should i|explain|strategy|vs|versus|or|better|worth|recommend|gear|spec|look|see|screen|this|that|wrong|help me|how come)\b') { return $false }
+    return $true
+}
+
 function Answer($msg) {
     $in = Join-Path $work 'in.txt'; $out = Join-Path $work 'out.txt'; $err = Join-Path $work 'err.txt'
     [IO.File]::WriteAllText($in, $msg, $utf8)
@@ -96,6 +110,7 @@ function Answer($msg) {
                '--disallowedTools', '"Bash,PowerShell,NotebookEdit"')
          }
     $a += @('--append-system-prompt-file', "`"$sysFile`"")
+    if ((CheapOn) -and (IsSimple $msg)) { $a += @('--model', 'haiku'); Log 'Simple question: using the cheaper model.' }
     $a += if ($script:started) { @('--resume', $session) } else { @('--session-id', $session) }
     Log ("Message: " + ($msg -replace '\{photo \d+ = [^}]+\}', '{photo}'))
     try {

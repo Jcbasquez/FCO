@@ -1,6 +1,6 @@
 ====================================================================
   FOREVER CLAUDE OVERLAY (FCO)
-  Version 1.9.1   |   Created by JB on December 8, 2026
+  Version 1.9.3   |   Created by JB on December 8, 2026
   Proprietary software. All rights reserved (see LICENSE.txt).
 ====================================================================
 
@@ -179,6 +179,9 @@ without alt-tabbing out of the game.
 
 --------------------------------------------------------------------
   GOOD TO KNOW
+- FCO's own helper answers simple things (controls, your character, saved macros,
+  repeat questions, lookups, math) without using Claude. Type "what can you do".
+  Start a message with ! to always ask Claude.
 --------------------------------------------------------------------
 
   - Requirements: Windows 10 or 11, AutoHotkey v2 (the installer

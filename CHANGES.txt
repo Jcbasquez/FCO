@@ -2,6 +2,38 @@ FOREVER CLAUDE OVERLAY - CHANGES
 Version numbers: X.Y.Z, each a single digit, counted like an odometer.
   Every release adds 1 to the last digit; 9 rolls over (1.9.9 -> 2.0.0).
 
+1.9.3  (December 10, 2026)
+  - FCO helper: FCO now answers simple things itself, instantly and
+    without using Claude. Its answers show under the name FCO.
+    - Controls in plain words: settings, photos, copy, clear marks,
+      join discord, a volume mix name, switch to <profile>.
+    - Your character from the profile: my level, my gold, my rep with X,
+      my quests, my guides.
+    - Saved macros: every macro Claude writes is kept. "my charge macro"
+      or "my macros" shows them again in Copy windows.
+    - Repeat questions: the same question within 7 days shows Claude's
+      earlier answer (never for follow-ups like "and for prot?").
+    - Lookups: "where is Deadmire", "what drops X" give a Wowhead link
+      plus anything in your game notes.
+    - Math: "40 ap or 15 str", "12*4+3".
+    - When FCO isn't sure, it shows what it has plus an "Ask Claude
+      anyway" link. Start a message with ! to always ask Claude.
+      "usage" shows how much FCO answered vs Claude.
+  - Fewer screen photos: the quiet photo only goes along when the
+    message is about the screen (Settings > Capture).
+  - Background Claude uses its cheaper model for simple questions
+    (Settings > Claude).
+  - Both new options and the helper can be turned off in Settings.
+1.9.2  (December 10, 2026)
+  - Copy windows: every macro or copyable text Claude writes shows in a
+    "Copy window" box with its own Copy button in the top-right corner
+    (copies exactly that box). Macro text is colored like a code editor:
+    #showtooltip violet, /commands gold, [conditions] teal.
+  - Clear chat link under the chat box (right side, above Send): clears
+    instantly without asking Claude; it turns into Undo for 8 seconds.
+  - Resizing (unlocked): the panel can't get so narrow that text is cut
+    off, the chat re-fits after a resize, and dragging no longer blinks.
+
 1.9.1  (December 9, 2026)
   - Discord quick join: a Discord button in the title bar opens one of
     2 saved channels (Settings > Discord: paste a channel link or a

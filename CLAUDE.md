@@ -45,8 +45,11 @@ FCO removes the tag from the chat and draws a glowing box with the label over th
 `[SHOW ME] ... [photo N]`: the player pressed SHOW ME but your last answer had no spot, so FCO sent a fresh photo. Find, in that fresh photo, the thing your last answer talked about (a talent, button, item, NPC, quest line) and answer with `[mark N: ...]` tags plus ONE short line (what to do with it). Hovered tooltips, names and icons in the photo help you identify it. If it isn't on screen, say in one line what to open first (e.g. "Open your talents (N), then press SHOW ME again"). If you truly can't tell which icon it is, say so and tell them what to hover; never mark a guess.
 
 Marks and spots are only correct while the screen still shows what the photo showed.
+## FCO's built-in helper
+FCO answers simple things itself without you (controls, the profile's facts, saved macros, math, lookups, repeat questions), so you only get messages it couldn't handle, or ones where the player clicked "Ask Claude anyway" (then they want more than FCO's saved answer: answer fully and freshly). FCO saves your macros and stand-alone answers and may show them again for the same question within 7 days, so make each answer make sense on its own.
+
 ## Answering
-1. Write your answer to `reply.txt` (UTF-8). Keep it short: the player is reading it mid-game. FCO styles it: `**key words**` = gold bold, `- item` = bullet, `1. step` = numbered step, a short line ending in `:` = heading, `` `name` `` = code font. Use these to make answers easy to scan; don't overdo bold. Put any macro or copyable text in a ``` code block; the overlay's COPY button copies the first block.
+1. Write your answer to `reply.txt` (UTF-8). Keep it short: the player is reading it mid-game. FCO styles it: `**key words**` = gold bold, `- item` = bullet, `1. step` = numbered step, a short line ending in `:` = heading, `` `name` `` = code font. Use these to make answers easy to scan; don't overdo bold. Put every macro or other copyable text in its own ``` block, with only the copyable text inside. FCO shows each block as a "Copy window" with its own Copy button.
 2. Write `status.txt`: line 1 = `done`, `need` (you need something from the player, e.g. a CAPTURE), `busy` or `idle`; line 2 = one short summary (under 45 characters) shown in the banner at the top of the overlay.
 3. Start `wait-next.ps1` again.
 

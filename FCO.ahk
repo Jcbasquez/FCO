@@ -21,7 +21,7 @@ if A_IsAdmin                                       ; let a normal (non-admin) st
     DllCall("ChangeWindowMessageFilterEx", "Ptr", A_ScriptHwnd, "UInt", 0x8123, "UInt", 1, "Ptr", 0)
 ; VERSION: X.Y.Z, each a single digit, counted like an odometer: every release adds 1 to Z; 9 rolls over (1.9.9 -> 2.0.0).
 ; This line is the only place the version lives (the installer and updater read it from here).
-FCO_VERSION := "1.9.1"
+FCO_VERSION := "1.9.3"
 FCO_REPO := "jcbasquez/FCO"                     ; GitHub repo that hosts the releases
 ; ============================================================================================
 ;  Forever Claude Overlay (FCO)  -  a Blizzard-style chat panel for talking to Claude in WoW.
@@ -44,7 +44,8 @@ OnError LogError                                   ; errors go to errors.log, ne
 DIR := A_ScriptDir
 F := {status: DIR "\status.txt", reply: DIR "\reply.txt", inbox: DIR "\inbox.txt", hist: DIR "\history.txt"
     , ini: DIR "\settings.ini", pos: DIR "\position.ini", quick: DIR "\quick-prompts.txt"
-    , alive: DIR "\listening.flag", lib: A_Temp "\FCO-captures", profiles: DIR "\profiles", mixes: DIR "\mixes.ini"}
+    , alive: DIR "\listening.flag", lib: A_Temp "\FCO-captures", profiles: DIR "\profiles", mixes: DIR "\mixes.ini"
+    , botQA: DIR "\bot-answers.txt", botMac: DIR "\saved-macros.txt", botStats: DIR "\bot-stats.ini"}
 if (A_Args.Length && A_Args[1] = "--selftest")       ; a test copy never touches the real photo library
     F.lib .= "-test"
 DirCreate F.profiles
@@ -67,7 +68,7 @@ DEF := Map(
     "CTrim", "E8C25A", "CGold", "FFD100", "CText", "EADFC4", "CInset", "0B0907", "CFont", "Friz Quadrata TT",
     "CaptureArea", "Full screen", "HideOnCapture", 1, "AutoAttach", 0,
     "Timestamps", 1, "KeepLines", 300, "Profile", "", "FirstRunDone", 0,
-    "NoBrackets", 0, "SpotShots", 1, "RunAsAdmin", 0, "AutoCallSwitch", 0, "CallMix", "V2", "NoCallMix", "V1", "AutoClaude", 0,
+    "NoBrackets", 0, "SpotShots", 1, "RunAsAdmin", 0, "AutoCallSwitch", 0, "CallMix", "V2", "NoCallMix", "V1", "AutoClaude", 0, "LocalBot", 1, "SmartShots", 1, "CheapModel", 1, "BotIntro", 0,
     "Discord1Name", "", "Discord1Link", "", "Discord2Name", "", "Discord2Link", "", "DiscordPath", "")
 CHOICES := Map(
     "Theme", ["Horde", "Alliance", "Neutral", "Arcane", "Custom"],
@@ -156,7 +157,8 @@ st := {collapsed: false, big: IniRead(F.pos, "pos", "big", 0) + 0
     , cw: IniRead(F.pos, "pos", "w", 0) + 0, ch: IniRead(F.pos, "pos", "h", 0) + 0, shown: false, typing: false, waiting: false
     , capturing: false, menuOpen: false, popup: false, lastReply: "", unread: false, stamps: Map()
     , prevWin: 0, connT: "", histText: "", W: 410, H: 300, settings: 0, typeAt: 0, limitUntil: "", limitBack: false, limG: 0, marks: [], markStep: 0, focusNext: false, frozen: false, upd: 0, dcWait: 0, tucked: []
-    , photoNum: 0, photos: [], lib: 0, libBg: 0, detectMode: "", libIdx: 1, libW: 0, libH: 0, libPic: 0, libBadge: 0, libCount: 0}
+    , photoNum: 0, photos: [], lib: 0, libBg: 0, detectMode: "", libIdx: 1, libW: 0, libH: 0, libPic: 0, libBadge: 0, libCount: 0
+    , botForce: false, botPendingQ: "", botLastQ: ""}
 
 ; ---------------- the panel ----------------
 g := Gui("+AlwaysOnTop -Caption +ToolWindow +E0x08000000 +OwnDialogs", "Forever Claude Overlay")
@@ -219,6 +221,7 @@ DllCall("LoadLibrary", "Str", "msftedit.dll")
 hist := g.Add("Custom", "ClassRICHEDIT50W 0x200844")    ; rich text chat: colored names, spacing, code blocks, links
 SendMessage 0x445, 0, 0x04000000, hist                  ; EM_SETEVENTMASK: tell us about link clicks
 SendMessage 0x45B, 1, 0, hist                           ; EM_AUTOURLDETECT
+SendMessage 0x4CC, 0x20000, 0x20000, hist               ; EM_SETEDITSTYLE: hide table gridlines (code cards)
 OnMessage(0x4E, ChatLink)
 inp := g.AddEdit("-E0x200 -Multi Background" INSET, "")
 bSend := g.AddText("BackgroundTrans Center 0x200", Chr(0xE724))
@@ -229,7 +232,9 @@ bSnap := g.AddText("BackgroundTrans Center 0x200", Chr(0xE722) " " Chr(0xE724))
 bCopy := g.AddText("BackgroundTrans Center 0x200", Chr(0xE8C8))
 bQuick := g.AddText("BackgroundTrans Center 0x200", Chr(0xE945) " " Chr(0xE70D))
 bShow := g.AddText("BackgroundTrans Center 0x200", Chr(0xE707))
-BODY := [statusTxt, connTxt, profTxt, hist, inp, bSend, bCap, bFocus, bShow, bLib, bSnap, bCopy, bQuick]
+bClearI := g.AddText("BackgroundTrans Right 0x200", Chr(0xE74D))   ; Clear chat: under the chat box, right side
+bClear := g.AddText("BackgroundTrans 0x200", "Clear chat")
+BODY := [statusTxt, connTxt, profTxt, hist, bClearI, bClear, inp, bSend, bCap, bFocus, bShow, bLib, bSnap, bCopy, bQuick]
 ROW := [bCap, bFocus, bShow, bLib, bSnap, bCopy, bQuick]
 
 Hint(bProf, "Profiles: switch character, auto-detect, links & notes"), Hint(bSet, "Settings"), Hint(bHelp, "How FCO works")
@@ -243,6 +248,8 @@ Hint(bFocus, "Highlighter: drag a box on your screen, Claude focuses there in yo
 Hint(bLib, "Photo library: your last 5 photos"), Hint(bSnap, "Snap + ask: take a photo and send it with your message")
 Hint(bShow, "Show me: instantly marks on your screen what Claude just talked about (click again to hide)")
 Hint(bCopy, "Copy Claude's macro (or the whole last reply)"), Hint(bQuick, "Quick actions: questions, guide links, volume mixes")
+for c in [bClearI, bClear]
+    Hint(c, "Clear the chat instantly (no Claude needed). Click Undo right after to bring it back."), c.OnEvent("Click", (*) => ClearChatBtn())
 bProf.OnEvent("Click", (*) => ProfileMenu())
 bSet.OnEvent("Click", (*) => OpenSettings())
 bLock.OnEvent("Click", (*) => CycleSizeMode())
@@ -341,6 +348,8 @@ if (A_Args.Length && A_Args[1] = "--selftest")       ; takes 2 photos and opens 
     SetTimer () => (ShowPanel(), Capture(), Capture(), OpenLibrary(), TestMark()), -1500
 else if !S["FirstRunDone"]
     SetTimer FirstRun, -1200
+if (S["FirstRunDone"] && !S["BotIntro"] && !(A_Args.Length && A_Args[1] = "--selftest"))
+    SetTimer () => (AddHist("Guide", "New: FCO's own helper now answers simple things instantly, without using Claude: controls, your character, saved macros, repeat questions, lookups and math. Type ``what can you do`` to see everything. Start a message with ! to always ask Claude."), SetS("BotIntro", 1)), -3000
 else if S["CheckUpdates"]
     SetTimer CheckUpdate, -4000
 if (S["LastVersion"] != FCO_VERSION) {             ; just installed or updated
@@ -457,9 +466,10 @@ BackToGame() {
 
 SendChat(withShot := false) {
     ClearMarks()
-    if Limited()
-        return Tip("Claude is out of usage until " FormatTime(st.limitUntil, "h:mm tt") ". Your text is kept.")
     text := Trim(StrReplace(StrReplace(inp.Value, "`r"), "`n", " "))
+    force := st.botForce, st.botForce := false
+    if (SubStr(text, 1, 1) = "!")                  ; ! = always ask Claude
+        force := true, text := LTrim(SubStr(text, 2))
     if RegExMatch(text, "i)^/?clear( (the )?chat)?$") {   ; handled by FCO itself: no Claude usage
         inp.Value := ""
         return ClearHistory()
@@ -471,6 +481,26 @@ SendChat(withShot := false) {
             SetScrollLockState "Off"
         return
     }
+    ; FCO's helper answers first (no Claude usage); Claude only gets what it can't handle
+    if (!force && !withShot && S["LocalBot"] && text != "" && !st.focusNext && !RegExMatch(text, "i)\[\s*(?:photo|P)\s*#?\s*\d")) {
+        try r := BotAnswer(text)
+        catch as e
+            r := "", LogError(e, 0)
+        if r {
+            inp.Value := ""
+            StopTyping()
+            if r.HasOwnProp("text") {
+                AddHist("You", text), AddHist("FCO", r.text)
+                st.lastReply := r.text
+            }
+            BotCount("fco")
+            if r.HasOwnProp("act")
+                r.act()
+            return
+        }
+    }
+    if Limited()
+        return Tip("Claude is out of usage until " FormatTime(st.limitUntil, "h:mm tt") ". Your text is kept.")
     if (withShot || S["AutoAttach"]) {
         if st.typing                               ; give the screen back before the picture
             st.typing := false, g.Opt("+E0x08000000"), BackToGame()
@@ -491,8 +521,11 @@ SendChat(withShot := false) {
         full .= " {focus: the player highlighted an area = " DIR "\focus.png, box " Trim(FileRead(DIR "\focus.txt"), " `t`r`n") " (percent of that image)}"
         st.focusNext := false
     }
+    st.botLastQ := text                            ; what the helper learns from Claude's answer
+    st.botPendingQ := (!withShot && !InStr(full, "{photo ") && !InStr(full, "{focus:") && !IsFollowUp(text) && BotWords(text).Count >= 2) ? text : ""
+    BotCount("claude")
     StopTyping()                                   ; the game gets the keyboard back right away
-    if (S["SpotShots"] && !InStr(full, "{photo ") && !InStr(full, "{focus:") && (img := QuietShot()))
+    if (S["SpotShots"] && (!S["SmartShots"] || ScreenWorthy(text)) && !InStr(full, "{photo ") && !InStr(full, "{focus:") && (img := QuietShot()))
         full .= " {screen = " img " (quiet photo of the screen right now; open it only if your answer is about something on screen, to add a [spot])}"
     ToInbox(full, text)
     if S["HideAfterSend"] && S["FollowScrollLock"]
@@ -1217,9 +1250,11 @@ CheckFiles() {
             return
         if (text = "")
             return
+        hadMark := InStr(text, "[mark") || InStr(text, "[spot")
         ShowMarks(&text)                           ; [mark ...] = draw a box on screen (nothing goes to the game)
         st.lastReply := text
         AddHist("Claude", text)
+        try BotLearn(text, hadMark)
         SetWaiting(false)
         if st.collapsed
             SetUnread(true)
@@ -1305,23 +1340,56 @@ ShowHistory() {
     if !st.HasOwnProp("chat")
         return
     c := st.chat, fs2 := c.size * 2
-    rtf := "{\rtf1\ansi\deff0{\fonttbl{\f0 " RtfEsc(c.font) ";}{\f1 Consolas;}}{\colortbl `;"
-        . RtfCol(c.color) RtfCol(GOLD) RtfCol("E8926A") RtfCol(Mix(c.color, c.bg, 0.45)) RtfCol("A6D8FF") RtfCol(Mix("000000", c.bg, 0.45)) RtfCol("FFD866") "}"
+    ; colors: 1 text, 2 gold, 3 Claude, 4 dim, 5 code, 6 box, 7 bright gold, 8 box border,
+    ;         9 box header, 10 macro [conditions], 11 macro #directive, 12 macro text
+    rtf := "{\rtf1\ansi\deff0{\fonttbl{\f0 " RtfEsc(c.font) ";}{\f1 Consolas;}{\f2 " ICONF ";}{\f3 Segoe UI;}}{\colortbl `;"
+        . RtfCol(c.color) RtfCol(GOLD) RtfCol("E8926A") RtfCol(Mix(c.color, c.bg, 0.45)) RtfCol("A6D8FF") RtfCol(Mix("000000", c.bg, 0.55)) RtfCol("FFD866")
+        . RtfCol(Mix(GOLD, c.bg, 0.30)) RtfCol(Mix(GOLD, Mix("000000", c.bg, 0.3), 0.10)) RtfCol("7FC8C0") RtfCol("C9A0FF") RtfCol("ECECEC") "}"
         . "\f0\fs" fs2 "\cf1 "
-    code := false
-    for line in StrSplit(StrReplace(st.histText, "`r"), "`n") {
-        if RegExMatch(line, "^\s*``````") {
-            code := !code
+    ; Every ``` block is drawn as a "Copy window": a header strip with that label and a Copy link on the
+    ; right, then the text (macros in editor colors), thin gold border.
+    ; The Copy link's hidden address is fco:copy:N, so a click copies exactly block N (CopyBlock).
+    hist.GetPos(, , &hw)
+    tw := Max(1500, Round((hw - 2 * Round(8 * ScaleF()) - 10) * 1440 / A_ScreenDPI))   ; card width in twips
+    half := tw * 3 // 5
+    brd := "\brdrs\brdrw10\brdrcf8"
+    Cell(bg, l, r, t, b, x) => (bg ? "\clcbpat" bg : "") (l ? "\clbrdrl" brd : "") (r ? "\clbrdrr" brd : "") (t ? "\clbrdrt" brd : "") (b ? "\clbrdrb" brd : "") "\cellx" x
+    CardRow(last := false) => "\trowd\trgaph200\trleft60" Cell(0, 1, 1, 0, last, tw)   ; no shading: Windows' rich text turns text in shaded cells white
+    st.codeBlocks := []
+    code := false, card := false, cur := []
+    lines := StrSplit(StrReplace(st.histText, "`r"), "`n")
+    for li, line in lines {
+        if RegExMatch(line, "i)^\s*``````\s*(\w*)\s*(.*)$", &fm) {
+            if !code {
+                code := true, cur := [], first := true, card := true
+                if card {
+                    rtf .= "\pard\sb100\sa0\fs4\par "
+                        . "\trowd\trgaph200\trleft60" Cell(9, 1, 0, 1, 1, half) Cell(9, 0, 1, 1, 1, tw)
+                        . "\pard\intbl\ql\sb50\sa50\f3\fs" (fs2 - 3) "\b\cf7\expndtw10 Copy window\expndtw0\b0\f0\cell"
+                        . "\pard\intbl\qr\sb50\sa50\f3\fs" (fs2 - 5) '{\field{\*\fldinst{HYPERLINK "fco:copy:' (st.codeBlocks.Length + 1)
+                        . '"}}{\fldrslt{\cf7\f2 \u-5944?\f3  Copy}}}\f0\cf1\fs' fs2 "\cell\row "
+                }
+            } else {
+                code := false
+                if card {                          ; the card ends: bottom padding + border
+                    st.codeBlocks.Push(Join(cur))
+                    rtf .= CardRow(true) "\pard\intbl\sb0\sa0\fs8 \cell\row \pard\fs" fs2 " "
+                }
+            }
             continue
         }
         if code {
-            rtf .= "\pard\li200\sb0\sa0\f1\fs" (fs2 - 2) "\cf5\highlight6  " RtfEsc(line) " \highlight0\f0\fs" fs2 "\cf1\par "
+            cur.Push(line)
+            if card
+                rtf .= CardRow() "\pard\intbl\ql" (first ? "\sb110" : "\sb10") "\sa10\f1\fs" (fs2 - 1) " " CodeLine(line) "\f0\fs" fs2 "\cf1\cell\row "
+            else
+                rtf .= "\pard\li200\sb0\sa0\f1\fs" (fs2 - 2) "\cf5\highlight6  " RtfEsc(line) " \highlight0\f0\fs" fs2 "\cf1\par "
+            first := false
             continue
-        }
-        if (Trim(line) = "")
+        }        if (Trim(line) = "")
             continue
-        if RegExMatch(line, "^(?:» |\s+· )?(\[\d\d:\d\d\] )?(You|Claude|Note|Guide): ?(.*)$", &m) {
-            col := m[2] = "You" ? 2 : m[2] = "Claude" ? 3 : 4
+        if RegExMatch(line, "^(?:» |\s+· )?(\[\d\d:\d\d\] )?(You|Claude|FCO|Note|Guide): ?(.*)$", &m) {
+            col := m[2] = "You" ? 2 : m[2] = "Claude" ? 3 : m[2] = "FCO" ? 10 : 4
             ts := m[1] != "" ? "\cf4\fs" (fs2 - 4) " " RtfEsc(Trim(m[1], "[] ")) "  \fs" fs2 : ""
             body := m[2] = "Note" ? "\i\cf4 " RtfEsc(m[3]) "\i0" : "\cf1 " (m[2] = "You" ? Md(RtfEsc(m[3])) : HlLink(Md(RtfEsc(m[3]))))
             rtf .= "\pard\sb" Round(c.size * 16) "\sa0\sl276\slmult1 " ts "\b\cf" col " " m[2] "\b0   " body "\cf1\par "
@@ -1334,6 +1402,8 @@ ShowHistory() {
         else
             rtf .= "\pard\sb40\sa0\sl276\slmult1\cf1 " HlLink(Md(RtfEsc(line))) "\par "
     }
+    if code && card                                ; an unfinished macro (no closing ```) still gets its bottom edge
+        st.codeBlocks.Push(Join(cur)), rtf .= CardRow(true) "\pard\intbl\sb0\sa0\fs8 \cell\row \pard "
     rtf .= "}"
     buf := Buffer(StrPut(rtf, "CP0")), StrPut(rtf, buf, "CP0")
     stx := Buffer(8, 0)                            ; SETTEXTEX: replace all, default code page
@@ -1366,8 +1436,26 @@ ChatWordClick(wParam, lParam, msg, hwnd) {         ; the chat box: did the click
     }
 }
 
+; One line of a code card, colored like a code editor for WoW macros:
+; #showtooltip = violet, /cast = gold, [conditions] = teal, spell names = bright white.
+CodeLine(line) {
+    if (line = "")
+        return "\~"
+    if RegExMatch(line, "^(\s*)(#\S+)(.*)$", &m)
+        return RtfEsc(m[1]) "\cf11 " RtfEsc(m[2]) "\cf12 " RtfEsc(m[3])
+    if !RegExMatch(line, "^(\s*)(/\S+)(.*)$", &m)
+        return "\cf5 " RtfEsc(line)
+    out := RtfEsc(m[1]) "\b\cf7 " RtfEsc(m[2]) "\b0\cf12 "
+    rest := m[3], pos := 1
+    while RegExMatch(rest, "\[[^\]]*\]", &c2, pos) {
+        out .= RtfEsc(SubStr(rest, pos, c2.Pos - pos)) "\cf10 " RtfEsc(c2[0]) "\cf12 "
+        pos := c2.Pos + c2.Len
+    }
+    return out RtfEsc(SubStr(rest, pos))
+}
+
 HlLink(s) {                                        ; "highlighter" in Claude's answer = a link that opens the highlighter
-    return RegExReplace(s, "i)\bhighlighter\b", '{\field{\*\fldinst{HYPERLINK "fco:highlight"}}{\fldrslt{\ul\b $0\b0\ulnone}}}')
+    return ActLinks(RegExReplace(s, "i)\bhighlighter\b", '{\field{\*\fldinst{HYPERLINK "fco:highlight"}}{\fldrslt{\ul\b $0\b0\ulnone}}}'))
 }
 
 Md(s) {                                            ; **bold** = gold bold, `code` = code font
@@ -1409,12 +1497,38 @@ ChatLink(wp, lp, *) {                              ; click a link in the chat = 
     if (NumGet(lp, o, "UInt") != 0x202)            ; only on mouse-up
         return
     a := NumGet(lp, o + A_PtrSize * 3, "Int"), b := NumGet(lp, o + A_PtrSize * 3 + 4, "Int")
-    txt := Buffer((b - a + 1) * 2, 0), tr := Buffer(16, 0)
+    if (a < 0 || b <= a)                           ; links inside a table can report an odd range
+        a := Max(0, a), b := a + 80
+    txt := Buffer((b - a + 2) * 2, 0), tr := Buffer(16, 0)
     NumPut("Int", a, "Int", b, tr), NumPut("Ptr", txt.Ptr, tr, 8)
     SendMessage 0x44B, 0, tr.Ptr, hist             ; EM_GETTEXTRANGE
+    if RegExMatch(StrGet(txt), "fco:act:([A-Za-z0-9%:_.\-]+)", &am)    ; a helper link ("Ask Claude anyway", ...)
+        return BotAction(am[1])
+    if ((act := BotLinkAt(a)) != "")
+        return BotAction(act)
     if RegExMatch(StrGet(txt), "i)fco:highlight|highlighter")   ; handled by ChatWordClick
         return
+    if InStr(StrGet(txt), "fco:copy") || InStr(StrGet(txt), Chr(0xE8C8))   ; a code box's Copy link
+        return CopyBlock(a)
     try OpenUrl(StrGet(txt))
+}
+
+; The Copy link at chat position a: which box? Its hidden address (fco:copy:N) sits just before or at a.
+CopyBlock(a) {
+    b := Max(a, 0) + 40
+    all := Buffer((b + 2) * 2, 0), tr := Buffer(16, 0)
+    NumPut("Int", 0, "Int", b, tr), NumPut("Ptr", all.Ptr, tr, 8)
+    SendMessage 0x44B, 0, tr.Ptr, hist             ; EM_GETTEXTRANGE
+    s := StrGet(all), n := 0, pos := 1
+    while (pos := RegExMatch(s, "fco:copy:(\d+)", &m, pos)) {
+        if (m.Pos - 1 > a + 2)
+            break
+        n := m[1] + 0, pos += m.Len
+    }
+    if !(n && st.HasOwnProp("codeBlocks") && n <= st.codeBlocks.Length)
+        return Tip("Couldn't find that code box. Use COPY below instead.")
+    A_Clipboard := RTrim(st.codeBlocks[n], "`r`n ")
+    Tip("Copied! Paste it with Ctrl+V.")
 }
 
 ; Icons light up under the mouse; the bottom buttons also get a glowing face.
@@ -1446,6 +1560,33 @@ ClearHistory() {
     try FileDelete F.hist
     ShowHistory()
     Tip("Chat history cleared.")
+}
+
+; The "Clear chat" link under the chat box: clears at once; for 8 seconds it turns into "Undo".
+ClearChatBtn() {
+    if st.HasOwnProp("undoHist") && st.undoHist != "" {           ; Undo
+        st.histText := st.undoHist, st.undoHist := ""
+        try FileDelete F.hist
+        FileAppend st.histText, F.hist, "UTF-8"
+        ShowHistory(), ClearBtnReset()
+        return Tip("Chat restored.")
+    }
+    if (Trim(st.histText, " `r`n") = "")
+        return Tip("The chat is already empty.")
+    st.undoHist := st.histText
+    try FileCopy F.hist, F.hist ".cleared", true                ; a copy stays in the FCO folder too
+    st.histText := ""
+    try FileDelete F.hist
+    ShowHistory()
+    SetTxt(bClear, "Undo"), bClear.SetFont("c" GOLD), bClearI.SetFont("c" GOLD), Layout()
+    SetTimer ClearBtnReset, -8000
+}
+
+ClearBtnReset() {
+    st.undoHist := ""
+    SetTxt(bClear, "Clear chat")
+    bClear.SetFont("c" Mix(GOLD, "000000", 0.75)), bClearI.SetFont("c" Mix(GOLD, "000000", 0.75))
+    Layout()
 }
 
 ; ============================================================================================
@@ -1495,6 +1636,8 @@ ApplyLookNow() {
     statusTxt.SetFont("s" fs " bold cFFFFFF", S["Universal"] ? S["UniFont"] : TFONT)
     connTxt.SetFont("s" Round(8 * sc) " norm", TFONT)
     profTxt.SetFont("s" Round(8 * sc) " norm c" GOLD, TFONT)
+    bClearI.SetFont("s" Round(8 * sc) " norm c" Mix(GOLD, "000000", 0.75), ICONF)
+    bClear.SetFont("s" Round(8 * sc) " norm c" Mix(GOLD, "000000", 0.75), TFONT)
     st.chat := {font: fnt, size: fs, color: fc, bg: fb}
     SendMessage 0x443, 0, Swap(fb), hist               ; EM_SETBKGNDCOLOR
     inp.SetFont("s" fs " norm c" fc, fnt), inp.Opt("Background" fb)
@@ -1511,7 +1654,7 @@ ApplyLookNow() {
 Layout() {
     sc := ScaleF()
     Z(n) => Round(n * sc)
-    W := st.cw ? Max(Z(330), st.cw) : Z(S["PanelWidth"]), pad := Z(12), tH := Z(30)
+    W := st.cw ? Max(MinPanelW(), st.cw) : Max(MinPanelW(), Z(S["PanelWidth"])), pad := Z(12), tH := Z(30)
     gem.Move(Z(8), Z(5), Z(18), Z(20))           ; title row: same height and line as the icons
     tw := Max(TextWidth("Forever Claude Overlay", Round(9 * sc), TFONT, true), TextWidth("✦ New reply from Claude", Round(9 * sc), TFONT, true)) + 4
     ttl.Move(Z(28), Z(5), tw, Z(20))
@@ -1549,11 +1692,15 @@ Layout() {
         y += Z(56)
         hh := Z(S["HistNormal"])
         if st.ch                                            ; custom size: the chat box takes what's left
-            hh := Max(Z(70), st.ch - (y + Z(8) + Z(26) * 2 + Z(8) + Z(12)))
+            hh := Max(Z(70), st.ch - (y + Z(20) + Z(26) * 2 + Z(8) + Z(12)))
         boxes.Push([pad, y, W - 2 * pad, hh])
         hist.Move(pad + 3, y + 3, W - 2 * pad - 6, hh - 6)
         ChatPad(Z(8))
-        y += hh + Z(8)
+        y += hh + Z(1)                                      ; slim row under the chat: Clear chat, right side above Send
+        cwid := TextWidth(bClear.Text = "" ? "Clear chat" : bClear.Text, Round(8 * sc), TFONT) + Z(4)
+        bClear.Move(W - pad - cwid, y, cwid, Z(18))
+        bClearI.Move(W - pad - cwid - Z(18), y, Z(16), Z(18))
+        y += Z(19)
         ih := Z(26), sw := Z(72)
         boxes.Push([pad, y, W - 2 * pad - sw - Z(8), ih])
         inp.Move(pad + 4, y + Z(5), W - 2 * pad - sw - Z(8) - 8, ih - Z(8))
@@ -1658,7 +1805,7 @@ ResizeDrag(edge) {
     CoordMode "Mouse", "Screen"
     MouseGetPos &sx, &sy
     g.GetPos(, , &w0, &h0)
-    ratio := h0 / w0, minW := Round(330 * ScaleF()), minH := Round(260 * ScaleF())
+    ratio := h0 / w0, minW := MinPanelW(), minH := Round(275 * ScaleF())   ; never so small that text gets cut off
     lw := w0, lh := h0
     cur := edge = "RB" ? 32642 : edge = "R" ? 32644 : 32645
     while GetKeyState("LButton", "P") {
@@ -1679,12 +1826,22 @@ ResizeDrag(edge) {
             nw := Max(nw, Round(nh / ratio)), nh := Max(nh, Round(nw * ratio))
         if (nw != lw || nh != lh) {
             st.cw := nw, st.ch := nh, lw := nw, lh := nh
-            Layout()
+            Frozen(g, Layout)                      ; all parts move at once, then one repaint: no blinking
         }
-        Sleep 25
+        Sleep 16
     }
     IniWrite st.cw, F.pos, "pos", "w"
     IniWrite st.ch, F.pos, "pos", "h"
+    ShowHistory()                                  ; re-wrap the chat (macro cards) to the new width
+}
+
+; The narrowest the panel may get: the title, the title-bar icons, the banner and the buttons must all fit.
+MinPanelW() {
+    sc := ScaleF()
+    Z(n) => Round(n * sc)
+    tw := Max(TextWidth("Forever Claude Overlay", Round(9 * sc), TFONT, true), TextWidth("✦ New reply from Claude", Round(9 * sc), TFONT, true)) + 4
+    icons := 6 * Z(22) + Z(38) + (A_IsAdmin ? 0 : Z(22))          ; bHide..bDiscord (+ bAdmin when shown)
+    return Max(Z(330), Z(28) + tw + Z(10) + icons + Z(8))
 }
 
 ToggleBig() => ToggleSizeLock()                    ; old "tall chat" shortcut (Caps+M) now toggles the size lock
@@ -1819,6 +1976,9 @@ LABELS := Map(
     "AutoCallSwitch", "Auto-switch when a voice call starts / ends",
     "CallMix", "In a call, use", "NoCallMix", "After the call, use",
     "AutoClaude", "Start Claude in the background with FCO",
+    "LocalBot", "FCO helper answers simple things itself (saves Claude)",
+    "CheapModel", "Simple questions use Claude's cheaper model",
+    "SmartShots", "Only add it when the message is about the screen",
     "FollowScrollLock", "Scroll Lock light shows / hides the panel",
     "OnlyOverWoW", "Only show the panel over WoW",
     "TypeOnOpen", "Jump into the message box when it opens",
@@ -1956,7 +2116,8 @@ OpenSettings(page := "General") {
     AddCycle(sg, "Capture", "CaptureArea", cx, y), y += 34
     AddToggle(sg, "Capture", "HideOnCapture", cx, y), y += 30
     AddToggle(sg, "Capture", "AutoAttach", cx, y), y += 30
-    AddToggle(sg, "Capture", "SpotShots", cx, y), y += 40
+    AddToggle(sg, "Capture", "SpotShots", cx, y), y += 30
+    AddToggle(sg, "Capture", "SmartShots", cx + 20, y), y += 40
     AddBtn(sg, "Capture", "OPEN PHOTO LIBRARY", cx, y, 200, (*) => (CloseSettings(), OpenLibrary()))
     y += 40
     Note("Capture", cx, y, 370, 70, "CAPTURE adds a numbered photo (shown top right). The library keeps your last 5; the oldest goes when you take a new one. All photos are deleted when FCO exits. Type [P3] in a message, or click a photo in the library, and Claude gets exactly that picture.")
@@ -2062,6 +2223,9 @@ OpenSettings(page := "General") {
     AddBtn(sg, "Claude", "STOP", cx + 270, y, 100, (*) => (StopHelper(), HelperStatus()))
     y += 42
     Note("Claude", cx, y, 370, 100, "Already run Claude yourself (a Claude window that listens to FCO)? Leave this off: two Claudes would both answer. In background mode Claude can read, write answers and search the web. It can't change FCO itself or run other programs on your PC. Its log is helper.log in the FCO folder.")
+    y += 96
+    AddToggle(sg, "Claude", "LocalBot", cx, y), y += 30
+    AddToggle(sg, "Claude", "CheapModel", cx, y)
 
     ; --- Developer (only with the developer key): ask Claude to change FCO ---
     if IsDev() {
@@ -3607,3 +3771,532 @@ LogError(err, mode) {
     try FileAppend FormatTime(, "yyyy-MM-dd HH:mm:ss") " | " err.Message " | " err.What " | line " err.Line "`n", A_ScriptDir "\errors.log"
     return 1                                       ; 1 = don't show the error box
 }
+
+; ============================================================================================
+;  FCO helper: answers what it can by itself, so Claude is only used when it's really needed.
+;  Built on what hybrid chatbots do (Rasa, GPTCache / MeanCache, ContextCache, RouteLLM):
+;  - sure    = FCO answers or acts by itself (controls, your character, math)
+;  - maybe   = FCO shows what it has + "Ask Claude anyway" (saved macros, saved answers, lookups, notes)
+;  - no idea = the message goes to Claude, as before
+;  "Did you mean" choices when two things fit; saved answers are reused only for the same question,
+;  never for follow-ups ("and for prot?"), and expire after 7 days (patches change the game).
+;  Start a message with ! to always ask Claude. Counts per day in bot-stats.ini ("usage").
+; ============================================================================================
+BotAnswer(q) {
+    t := RegExReplace(Trim(RegExReplace(StrLower(q), "[?!.]+$")), "\s+", " ")
+    ask := "{{Ask Claude anyway|ask:" BotEnc(q) "}}"
+    ; --- 1. FCO controls (sure)
+    if RegExMatch(t, "^(open |show )?(the |my )?(fco )?settings$")
+        return {act: () => OpenSettings()}
+    if RegExMatch(t, "^(open |show )?(the |my )?(photos?|pictures?|screenshots?|(photo )?library)$")
+        return {act: () => OpenLibrary()}
+    if RegExMatch(t, "^(open |show )?(the )?(help|guide|fco guide|fco help|how does fco work)$")
+        return {act: () => ShowGuide()}
+    if RegExMatch(t, "^(clear|remove|hide) (the )?(screen )?(marks|boxes|highlights)$")
+        return {act: () => ClearMarks()}
+    if RegExMatch(t, "^copy( (it|that|this|macro|the macro|last|the last( reply| answer)?|the answer))?$")
+        return {act: () => CopyReply()}
+    if RegExMatch(t, "^(fco )?(usage|stats|statistics|my usage|claude usage|how much claude( have i used)?( today)?)$")
+        return {text: BotStats()}
+    if RegExMatch(t, "^(what can (you|fco|the helper) do|fco helper|helper|commands|what commands)$")
+        return {text: BotHelpText()}
+    if RegExMatch(t, "^(detect|update|refresh) (my )?(character|profile|char|gear|toon)$")
+        return {text: "In WoW, type ``/fco detect`` and click Yes. Your game UI reloads for a moment, then FCO updates your profile by itself."}
+    if (r := BotDiscord(t))
+        return r
+    if (r := BotMixCmd(t))
+        return r
+    if (r := BotProfileCmd(t))
+        return r
+    ; --- 2. math (sure)
+    if ((r := BotMath(t)) != "")
+        return {text: r}
+    ; --- 3. your character, from the profile (sure)
+    if ((r := BotProfileFact(t)) != "")
+        return {text: r}
+    ; --- 4. your saved macros (maybe)
+    if ((r := BotMacros(t, ask)) != "")
+        return {text: r}
+    if IsFollowUp(t)                               ; depends on the conversation: only Claude knows
+        return ""
+    ; --- 5. the same question as before (maybe)
+    if ((r := BotRepeat(q, ask)) != "")
+        return {text: r}
+    ; --- 6. quick lookups (maybe)
+    if ((r := BotLookup(t, ask)) != "")
+        return {text: r}
+    ; --- 7. Claude's earlier research in game-notes.md (maybe)
+    if ((r := BotNotes(q, ask)) != "")
+        return {text: r}
+    return ""
+}
+
+BotHelpText() {
+    return "I'm FCO's built-in helper: I answer simple things instantly, without using Claude.`n"
+        . "- **Controls:** settings, photos, guide, copy, clear chat, clear marks, join discord, a volume mix name, switch to <profile>`n"
+        . "- **Your character:** my level, my gold, my rep with Orgrimmar, my quests, my guides`n"
+        . "- **Macros:** every macro Claude writes is saved. Ask ``my charge macro`` or ``my macros```n"
+        . "- **Repeat questions:** the same question within 7 days shows Claude's earlier answer`n"
+        . "- **Lookups:** where is Deadmire, what drops Ravager (Wowhead + your game notes)`n"
+        . "- **Math:** 40 ap or 15 str, 12*4+3`n"
+        . "- ``usage``: how much I answered vs Claude`n"
+        . "Start a message with ``!`` to always ask Claude."
+}
+
+; ---- small tools ----------------------------------------------------------------------------
+BotWords(s) {                                      ; the meaningful words of a text (lowercase, rough singular)
+    static stop := 0
+    if !stop {
+        stop := Map(), stop.CaseSense := false
+        for w in StrSplit("a an the is are was were be been am i im me my mine you your yours u ur he him his she her it its we our they them their this that these those to of in on at for from with by and or but so if then than as do does did doing have has had can could would should will shall may might must what whats how why when where who whom which there here just about into over up down out also any some all very really please pls thanks thank ok okay hey hi yo get got need want like know tell show give make me", " ")
+            stop[w] := 1
+    }
+    out := Map(), out.CaseSense := false, pos := 1, s := StrLower(s)
+    while (pos := RegExMatch(s, "[a-z0-9']+", &m, pos)) {
+        pos += m.Len
+        w := Trim(m[0], "'")
+        if (StrLen(w) < 2 || stop.Has(w))
+            continue
+        if (StrLen(w) > 4 && SubStr(w, -1) = "s" && SubStr(w, -2) != "ss")
+            w := SubStr(w, 1, -1)
+        out[w] := 1
+    }
+    return out
+}
+
+BotShared(a, b) {
+    n := 0
+    for w in a
+        if b.Has(w)
+            n++
+    return n
+}
+
+IsFollowUp(t) {                                    ; "and for prot?", "now do it for option 2"
+    t := Trim(StrLower(t))
+    if RegExMatch(t, "^(and|but|also|what about|how about|ok|okay|so|then|same|again|instead|now)\b")
+        return true
+    return StrSplit(t, " ").Length <= 10 && RegExMatch(t, "\b(it|that|this|him|her|them|those|these|he|she|they|there|option|above|previous)\b")
+}
+
+BotEnc(s) {                                        ; text -> safe for a link address (%XX for anything else)
+    buf := Buffer(StrPut(s, "UTF-8")), StrPut(s, buf, "UTF-8"), out := ""
+    loop buf.Size - 1 {
+        b := NumGet(buf, A_Index - 1, "UChar")
+        out .= (b >= 48 && b <= 57) || (b >= 65 && b <= 90) || (b >= 97 && b <= 122) ? Chr(b) : Format("%{:02X}", b)
+    }
+    return out
+}
+
+BotDec(s) {
+    bytes := Buffer(StrLen(s) + 1, 0), n := 0, i := 1
+    while (i <= StrLen(s)) {
+        c := SubStr(s, i, 1)
+        if (c = "%" && i + 2 <= StrLen(s))
+            NumPut("UChar", Integer("0x" SubStr(s, i + 1, 2)), bytes, n), i += 3
+        else
+            NumPut("UChar", Ord(c) & 0xFF, bytes, n), i += 1
+        n++
+    }
+    return StrGet(bytes, n, "UTF-8")
+}
+
+BotFlat(s) => StrReplace(StrReplace(StrReplace(s, "`r"), "`t", " "), "`n", " ⏎ ")
+BotUnflat(s) => StrReplace(s, " ⏎ ", "`n")
+BotTitle(s) => RegExReplace(s, "(^|\s)(\w)", "$1$U2")
+BotShortQ(q) => StrLen(q) > 50 ? SubStr(q, 1, 47) "…" : q
+
+; ---- what FCO does with the answer ---------------------------------------------------------
+; Links in FCO's chat lines are written {{label|action}} and drawn as links (ActLinks).
+ActLinks(s) => RegExReplace(s, "\\\{\\\{(.+?)\|([A-Za-z0-9%:_.\-]+)\\\}\\\}", '{\field{\*\fldinst{HYPERLINK "fco:act:$2"}}{\fldrslt{\ul\cf10 $1\ulnone}}}')
+
+BotAction(act) {
+    p := InStr(act, ":"), kind := p ? SubStr(act, 1, p - 1) : act, arg := p ? BotDec(SubStr(act, p + 1)) : ""
+    switch kind {
+        case "ask":                                ; send the question to Claude after all
+            prev := inp.Value, st.botForce := true, inp.Value := arg
+            SendChat()
+            if (prev != "" && prev != arg)
+                inp.Value := prev
+        case "wh": OpenUrl("https://www.wowhead.com/classic/search?q=" BotEnc(arg))
+        case "dc": DiscordJoin(arg + 0)
+        case "mix": ApplyMix(arg + 0)
+        case "prof": SwitchProfile(arg)
+        case "set": OpenSettings(arg)
+    }
+}
+
+; The {{link}} under the mouse: its address sits just before the link's text in the chat.
+BotLinkAt(a) {
+    from := Max(0, a - 600), b := a + 60
+    all := Buffer((b - from + 2) * 2, 0), tr := Buffer(16, 0)
+    NumPut("Int", from, "Int", b, tr), NumPut("Ptr", all.Ptr, tr, 8)
+    SendMessage 0x44B, 0, tr.Ptr, hist             ; EM_GETTEXTRANGE
+    s := StrGet(all), act := "", pos := 1, best := 99
+    while (pos := RegExMatch(s, "fco:act:([A-Za-z0-9%:_.\-]+)", &m, pos)) {
+        e := from + m.Pos - 1 + m.Len              ; where the address ends; the link text follows right after
+        if (Abs(a - e) <= 24 && (act = "" || Abs(a - e) < best))
+            act := m[1], best := Abs(a - e)
+        pos += m.Len
+    }
+    return act
+}
+
+BotCount(who) {
+    d := FormatTime(, "yyyyMMdd")
+    try IniWrite IniRead(F.botStats, d, who, 0) + 1, F.botStats, d, who
+}
+
+BotStats() {
+    Pct(a, b) => a + b ? Round(100 * a / (a + b)) : 0
+    d := FormatTime(, "yyyyMMdd"), nf := IniRead(F.botStats, d, "fco", 0) + 0, nc := IniRead(F.botStats, d, "claude", 0) + 0
+    wf := 0, wc := 0
+    loop 7 {
+        dd := FormatTime(DateAdd(A_Now, 1 - A_Index, "Days"), "yyyyMMdd")
+        wf += IniRead(F.botStats, dd, "fco", 0), wc += IniRead(F.botStats, dd, "claude", 0)
+    }
+    return "**Today:** FCO answered " nf ", Claude " nc " (" Pct(nf, nc) "% without Claude).`n**Last 7 days:** FCO " wf ", Claude " wc " (" Pct(wf, wc) "%)."
+}
+
+; ---- 1. controls ------------------------------------------------------------------------------
+BotDiscord(t) {
+    if !RegExMatch(t, "^(join |open |start )?(the )?discord( (channel|server|call|voice|vc))?( (1|2|one|two))?$", &m) {
+        loop 2                                     ; "join <quick-join name>"
+            if (S["Discord" A_Index "Name"] != "" && t = "join " StrLower(S["Discord" A_Index "Name"]))
+                return {act: DiscordJoin.Bind(A_Index)}
+        return ""
+    }
+    n := (m[6] = "1" || m[6] = "one") ? 1 : (m[6] = "2" || m[6] = "two") ? 2 : 0
+    if n
+        return {act: DiscordJoin.Bind(n)}
+    have := []
+    loop 2
+        if (S["Discord" A_Index "Link"] != "")
+            have.Push(A_Index)
+    if (have.Length = 1)
+        return {act: DiscordJoin.Bind(have[1])}
+    if !have.Length
+        return {act: () => OpenSettings("Discord")}
+    return {text: "Which one?   {{Join " DiscordName(1) "|dc:1}}    {{Join " DiscordName(2) "|dc:2}}"}
+}
+
+BotMixCmd(t) {
+    mixes := []
+    loop 5
+        if (mx := LoadMix(A_Index))
+            mixes.Push({n: A_Index, name: mx.name})
+    if RegExMatch(t, "^(volume|volumes|mix|mixes|volume mix|volume mixes|sound|audio)$") {
+        if !mixes.Length
+            return {act: () => OpenSettings("Volume")}
+        s := "Which volume mix?"
+        for x in mixes
+            s .= "   {{V" x.n " " x.name "|mix:" x.n "}}"
+        return {text: s}
+    }
+    if RegExMatch(t, "^(?:switch to |use |set |change to |load |go to )?(?:the )?(.+?)(?: mix| volume)?$", &m)
+        for x in mixes
+            if (m[1] = StrLower(x.name) || m[1] " mix" = StrLower(x.name) || t = StrLower(x.name))
+                return {act: ApplyMix.Bind(x.n)}
+    return ""
+}
+
+BotProfileCmd(t) {
+    if !RegExMatch(t, "^(?:switch|change|swap|use|load)(?: to)?(?: (?:my )?(profile|character|char|toon))?(?: to)?(?: (.+))?$", &m)
+        return ""
+    want := Trim(m[2]), list := ListProfiles()
+    if (want = "") {
+        if (m[1] = "" || !list.Length)
+            return ""
+        s := "Which profile?"
+        for name in list
+            s .= "   {{" name "|prof:" BotEnc(name) "}}"
+        return {text: s}
+    }
+    if (StrLen(want) < 3)
+        return ""
+    for name in list
+        if (StrLower(name) = want || InStr(StrLower(name), want) = 1)
+            return {act: SwitchProfile.Bind(name)}
+    return ""
+}
+
+; ---- 2. math ----------------------------------------------------------------------------------
+BotMath(t) {
+    if RegExMatch(t, "(\d+)\s*(?:ap|attack power)\b", &a) && RegExMatch(t, "(\d+)\s*(?:str|strength)\b", &s) {
+        cls := StrLower(BotProf().Get("class", ""))
+        r := RegExMatch(cls, "rogue|hunter") ? 1 : 2
+        sAP := s[1] * r
+        win := sAP > a[1] + 0 ? "**+" s[1] " Strength**" : sAP < a[1] + 0 ? "**+" a[1] " Attack Power**" : "either one, they're equal"
+        return "For a " (cls = "" ? "warrior" : cls) ", 1 Strength = " r " attack power, so +" s[1] " Str = " sAP " AP vs +" a[1] " AP. Better: " win "."
+            . (r = 2 ? "`n(Strength also adds a little shield block, which only matters with a shield.)" : "")
+    }
+    if RegExMatch(t, "^(?:what(?:'s| is) |calc(?:ulate)? |= ?)?([\d\s.+\-*/x()]+?)\s*=?$", &m) && RegExMatch(m[1], "\d\s*[+\-*/x]\s*[\d(]") {
+        try {
+            v := BotCalc(StrReplace(m[1], "x", "*"))
+            return Trim(m[1]) " = **" (Abs(v - Round(v)) < 0.000001 ? Round(v) : Round(v, 2)) "**"
+        }
+    }
+    return ""
+}
+
+BotCalc(s) {
+    s := RegExReplace(s, "\s"), i := 1
+    v := CalcSum(s, &i)
+    if (i <= StrLen(s))
+        throw Error("not math")
+    return v
+}
+CalcSum(s, &i) {
+    v := CalcProd(s, &i)
+    while (i <= StrLen(s) && InStr("+-", c := SubStr(s, i, 1))) {
+        i++, w := CalcProd(s, &i)
+        v := c = "+" ? v + w : v - w
+    }
+    return v
+}
+CalcProd(s, &i) {
+    v := CalcAtom(s, &i)
+    while (i <= StrLen(s) && InStr("*/", c := SubStr(s, i, 1))) {
+        i++, w := CalcAtom(s, &i)
+        if (c = "/" && w = 0)
+            throw Error("divide by zero")
+        v := c = "*" ? v * w : v / w
+    }
+    return v
+}
+CalcAtom(s, &i) {
+    c := SubStr(s, i, 1)
+    if (c = "-") {
+        i++
+        return -CalcAtom(s, &i)
+    }
+    if (c = "(") {
+        i++, v := CalcSum(s, &i)
+        if (SubStr(s, i, 1) != ")")
+            throw Error("missing )")
+        i++
+        return v
+    }
+    if !RegExMatch(s, "\G\d+(?:\.\d+)?", &m, i)
+        throw Error("not a number")
+    i += m.Len
+    return m[0] + 0
+}
+
+; ---- 3. your character --------------------------------------------------------------------
+BotProf() {                                        ; the current profile's key=value lines (cached)
+    static cache := Map(), stamp := ""
+    path := S["Profile"] != "" ? ProfilePath(S["Profile"]) : ""
+    if (path = "" || !FileExist(path))
+        return Map()
+    t := path FileGetTime(path) FileGetSize(path)
+    if (t = stamp)
+        return cache
+    cache := Map(), cache.CaseSense := false, stamp := t, sect := ""
+    for line in StrSplit(FileRead(path, "UTF-8"), "`n", "`r") {
+        if RegExMatch(line, "^=== (\w+) ===", &h) {
+            sect := h[1]
+            continue
+        }
+        if (sect = "LINKS" && RegExMatch(line, "^\s*(https?://\S+)", &u))
+            cache["links"] := cache.Get("links", "") "`n- " u[1]
+        else if (sect = "CHARACTER" && RegExMatch(line, "^([\w.]+)=(.*)$", &kv))
+            cache[kv[1]] := Trim(kv[2])
+    }
+    return cache
+}
+
+BotProfileFact(t) {
+    if !RegExMatch(t, "\b(my|am i|i am|i'm|im|do i have|have i|how much)\b")
+        return ""
+    p := BotProf()
+    if !p.Count
+        return ""
+    when := " (from your profile, " p.Get("detected", "?") ". In WoW, ``/fco detect`` refreshes it.)"
+    if RegExMatch(t, "\b(level|lvl)\b") && p.Get("level", "") != ""
+        return "You're level **" p["level"] "** " p.Get("race", "") " " p.Get("class", "") "." when
+    if RegExMatch(t, "\b(gold|money|copper|silver)\b") {
+        g := p.Get("gold", "")
+        return (g = "" || g + 0 = 0) ? "Your profile doesn't have your gold yet. In WoW, type ``/fco detect``." : "You have **" g " gold**." when
+    }
+    if RegExMatch(t, "\b(class|race)\b") && p.Get("class", "") != ""
+        return "You're a **" p.Get("race", "") " " p["class"] "**, level " p.Get("level", "?") "." when
+    if RegExMatch(t, "\b(rep|reps|reputation|reputations|standing)\b") && p.Get("reputation", "") != "" {
+        reps := StrSplit(p["reputation"], ", ")
+        if RegExMatch(t, "\b(?:with|for|in|at) (?:the )?(.+)$", &f) {
+            for r in reps
+                if InStr(StrLower(r), Trim(f[1]))
+                    return "**" r "**" when
+            return "No reputation with `"" f[1] "`" in your profile yet." when
+        }
+        s := "Your reputations:"
+        for r in reps
+            s .= "`n- " r
+        return s "`n" when
+    }
+    if RegExMatch(t, "\bquests?\b") && p.Get("quests", "") != "" {
+        qs := StrSplit(p["quests"], "; "), s := "You have **" qs.Length " quests**:"
+        for x in qs
+            if (A_Index <= 12)
+                s .= "`n- " RegExReplace(x, "\s*\(\d+\)$")
+        return s (qs.Length > 12 ? "`n…and " qs.Length - 12 " more (your quest log has them all)." : "") "`n" when
+    }
+    if RegExMatch(t, "\b(guides?|links?)\b") && p.Get("links", "") != ""
+        return "Your guide links:" p["links"]
+    return ""
+}
+
+; ---- 4. saved macros ------------------------------------------------------------------------
+BotMacList() {
+    static list := 0, stamp := ""
+    t := FileExist(F.botMac) ? FileGetTime(F.botMac) FileGetSize(F.botMac) : "none"
+    if (list && t = stamp)
+        return list
+    list := [], stamp := t
+    if FileExist(F.botMac)
+        for line in StrSplit(FileRead(F.botMac, "UTF-8"), "`n", "`r")
+            if ((p := StrSplit(line, "`t")).Length >= 3)
+                list.Push({t: p[1], q: p[2], m: BotUnflat(p[3])})
+    return list
+}
+
+BotSaveMacro(q, mac) {
+    for x in BotMacList()
+        if (x.m = mac)
+            return
+    try FileAppend FormatTime(, "yyyyMMddHHmm") "`t" BotFlat(q = "" ? "macro" : q) "`t" BotFlat(mac) "`n", F.botMac, "UTF-8"
+}
+
+BotMacros(t, ask) {
+    if !RegExMatch(t, "\bmacros?\b")
+        return ""
+    list := BotMacList()
+    if RegExMatch(t, "^(?:show |list |open |all )*(?:(?:my|saved|all) )+macros$") {
+        if !list.Length
+            return "No saved macros yet. Every macro Claude writes for you gets saved here by itself."
+        s := "Your saved macros (newest first):"
+        loop Min(5, list.Length) {
+            x := list[list.Length - A_Index + 1]
+            s .= "`n" BotShortQ(x.q) ":`n```````n" x.m "`n``````"
+        }
+        return s
+    }
+    if (!list.Length || RegExMatch(t, "\b(new|different|another|better|change|fix|edit|improve)\b"))
+        return ""                                  ; they want a new one: that's Claude's job
+    qw := BotWords(t)
+    for w in ["macro", "write", "create", "good", "best"]
+        if qw.Has(w)
+            qw.Delete(w)
+    if !qw.Count
+        return ""
+    best := "", bs := 0
+    for x in list {
+        sc := BotShared(qw, BotWords(x.q " " x.m)) / qw.Count
+        if (sc > bs)
+            bs := sc, best := x
+    }
+    if (bs < 0.5)
+        return ""
+    return "Your saved macro from " FormatTime(best.t, "MMM d") " (" BotShortQ(best.q) "):`n```````n" best.m "`n```````n" ask
+}
+
+; ---- 5. same question as before ------------------------------------------------------------
+BotQA() {                                          ; Claude's answers from the last 7 days
+    static list := 0
+    if list
+        return list
+    list := []
+    if !FileExist(F.botQA)
+        return list
+    keep := "", cut := DateAdd(A_Now, -7, "Days")
+    for line in StrSplit(FileRead(F.botQA, "UTF-8"), "`n", "`r") {
+        p := StrSplit(line, "`t")
+        if (p.Length < 3 || p[1] < SubStr(cut, 1, 12))
+            continue
+        list.Push({t: p[1], q: p[2], a: BotUnflat(p[3])}), keep .= line "`n"
+    }
+    try FileDelete F.botQA
+    try FileAppend keep, F.botQA, "UTF-8"
+    return list
+}
+
+BotRepeat(q, ask) {
+    qw := BotWords(q)
+    if (qw.Count < 2)
+        return ""
+    best := "", bs := 0
+    for x in BotQA() {
+        xw := BotWords(x.q), sh := BotShared(qw, xw)
+        sc := sh / (qw.Count + xw.Count - sh)
+        if (sc >= bs)
+            bs := sc, best := x
+    }
+    if (bs < 0.8)
+        return ""
+    return "You asked this on " FormatTime(best.t, "MMM d, h:mm tt") ". Claude said:`n" best.a "`n" ask
+}
+
+; Claude answered: keep its macros and (when it's a stand-alone question) the answer itself.
+BotLearn(reply, hadMark) {
+    q := st.botPendingQ, st.botPendingQ := ""
+    pos := 1
+    while (pos := RegExMatch(reply, "s)``````[^\n]*\n(.*?)``````", &m, pos)) {
+        pos += m.Len
+        mac := RTrim(m[1], "`r`n ")
+        if RegExMatch(mac, "m)^\s*(/\w|#show)")
+            BotSaveMacro(st.botLastQ, mac)
+    }
+    if (q = "" || hadMark || InStr(reply, "🔍") || RegExMatch(reply, "i)couldn't answer|isn't running|restricted software"))
+        return
+    BotQA().Push({t: FormatTime(, "yyyyMMddHHmm"), q: q, a: reply})
+    try FileAppend FormatTime(, "yyyyMMddHHmm") "`t" BotFlat(q) "`t" BotFlat(reply) "`n", F.botQA, "UTF-8"
+}
+
+; ---- 6. quick lookups ---------------------------------------------------------------------
+BotLookup(t, ask) {
+    if !RegExMatch(t, "^(?:/wh|wowhead|look ?up|where (?:is|are|can i find|do i find|to find)|where's|wheres|who drops|what drops|what mob drops|which mob drops)\s+(?:the |a |an )?(.+?)(?:\s+(?:drop|drops|located|spawn|spawns|from|at|come from|found))?$", &m)
+        return ""
+    thing := Trim(m[1])
+    if (thing = "" || StrSplit(thing, " ").Length > 6 || RegExMatch(thing, "\b(i|my|me|it|that|this|he|she|they|them|we|you)\b"))
+        return ""
+    s := "**" BotTitle(thing) "**:   {{Open on Wowhead|wh:" BotEnc(thing) "}}"
+    if ((n := BotNotesFor(BotWords(thing), 1.0)) != "")
+        s .= "`nFrom your game notes:`n" n
+    return s "`n" ask
+}
+
+; ---- 7. game notes ------------------------------------------------------------------------
+BotNotesFor(qw, need, most := 3) {
+    if (!qw.Count || !FileExist(DIR "\game-notes.md"))
+        return ""
+    hits := []
+    for line in StrSplit(FileRead(DIR "\game-notes.md", "UTF-8"), "`n", "`r") {
+        if !RegExMatch(line, "^\s*-\s+(.+)", &lm)
+            continue
+        sh := BotShared(qw, BotWords(lm[1]))
+        if (sh / qw.Count >= need && sh >= Min(3, qw.Count))
+            hits.Push({s: sh, t: lm[1]})
+    }
+    out := ""
+    loop Min(most, hits.Length) {                  ; best matches first
+        bi := 1
+        for i, h in hits
+            if (h.s > hits[bi].s)
+                bi := i
+        out .= (out = "" ? "" : "`n") "- " hits[bi].t
+        hits.RemoveAt(bi)
+    }
+    return out
+}
+
+BotNotes(q, ask) {
+    qw := BotWords(q)
+    if (qw.Count < 2)
+        return ""
+    n := BotNotesFor(qw, 0.6)
+    return n = "" ? "" : "From your game notes (Claude's earlier research):`n" n "`n" ask
+}
+
+; The quiet screen photo only goes along when the message could be about something on screen
+; (pictures are the most expensive part of a message for Claude).
+ScreenWorthy(t) => RegExMatch(t, "i)\b(this|that|these|those|here|screen|see|look|looking|shown|showing|button|icon|bar|talents?|tooltip|items?|bags?|gear|equip|equipped|quest|map|where|which|wearing|weapon|highlight|spot|point|mark|show|ui|window|frame|addon|error|stance|minimap|tracker|target|him|her|he|she|it|npc|mob|boss|loot)\b")
