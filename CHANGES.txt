@@ -2,6 +2,23 @@ FOREVER CLAUDE OVERLAY - CHANGES
 Version numbers: X.Y.Z, each a single digit, counted like an odometer.
   Every release adds 1 to the last digit; 9 rolls over (1.9.9 -> 2.0.0).
 
+1.9.5  (December 10, 2026)
+  Core fixes (the main loop: ask, get a fast, correct answer):
+  - Pressing Enter no longer freezes FCO for about a second: screen photos
+    are taken inside FCO instead of starting PowerShell each time. The
+    quiet screen photo is now a smaller JPEG, so Claude reads it faster.
+  - No more silent stalls: a Claude window started from FCO may now search
+    the web and update its game notes without a hidden approval prompt.
+  - You see what's happening: right after you send, FCO says it's waiting,
+    and Claude shows what it's doing (e.g. "Checking wowhead...").
+  - Cancel: click "Claude is thinking" (top right). Background Claude stops
+    at once, using no more of your usage.
+  - Out of Claude usage: FCO now greys out and counts down to the reset
+    (reads the exact reset time Claude Code saves on this PC).
+  - Repeat questions reuse Claude's earlier answer for 24 hours (was 7 days),
+    so you don't get stale game info after a patch.
+  - errors.log records the full chain of a crash, so it can be fixed.
+
 1.9.4  (December 10, 2026)
   - Polish: the README and the in-app guide (?) now cover the FCO helper,
     Copy windows, Clear chat, the Discord button and the size lock, and no

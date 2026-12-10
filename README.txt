@@ -1,6 +1,6 @@
 ====================================================================
   FOREVER CLAUDE OVERLAY (FCO)
-  Version 1.9.4   |   Created by JB on December 8, 2026
+  Version 1.9.5   |   Created by JB on December 8, 2026
   Proprietary software. All rights reserved (see LICENSE.txt).
 ====================================================================
 
@@ -197,7 +197,7 @@ without alt-tabbing out of the game.
     my quests, my guides
   - Macros: every macro Claude writes is saved. Ask  my charge macro
     or  my macros  to get them back in a Copy window
-  - Repeat questions: the same question within 7 days shows Claude's
+  - Repeat questions: the same question within 24 hours shows Claude's
     earlier answer (never for follow-ups like "and for prot?")
   - Lookups: where is Deadmire, what drops Ravager (Wowhead link +
     your game notes)
@@ -222,9 +222,11 @@ without alt-tabbing out of the game.
     for you, Claude uses nothing.
   - Privacy: everything stays on your PC. Photos and messages only
     go to Claude when you send them.
-  - The text says "Claude is thinking..." for a long time? Look
-    at the Claude window: it may be asking you to approve
-    something. (Auto-Claude has no window: see helper.log.)
+  - Waiting too long? Click "Claude is thinking" (top right) to
+    cancel. Auto-Claude stops right away; a Claude window can't be
+    stopped from FCO, so its late answer may still show up.
+  - Out of Claude usage? FCO greys out and counts down to when
+    Claude is back. Your chat and photos are kept.
   - Install folder (default): %LOCALAPPDATA%\Programs\FCO
     Your profiles, settings and chat history live there.
   - Discord button (title bar): jumps to one of 2 saved channels.

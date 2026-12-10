@@ -123,8 +123,16 @@ function Answer($msg) {
         return
     }
     $t0 = Get-Date
+    $cancel = Join-Path $d 'cancel.flag'
+    Remove-Item $cancel -ErrorAction SilentlyContinue
     while (-not $p.HasExited) {
         Touch                                                # FCO keeps showing Claude as here
+        if (Test-Path $cancel) {                             # the player clicked Cancel in FCO
+            try { Stop-Process -Id $p.Id -Force } catch { }
+            Remove-Item $cancel -ErrorAction SilentlyContinue
+            Log 'Cancelled by the player.'
+            return
+        }
         if (((Get-Date) - $t0).TotalMinutes -gt 10) {
             try { Stop-Process -Id $p.Id -Force } catch { }
             Log 'No answer after 10 minutes: stopped that try.'

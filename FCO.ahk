@@ -21,7 +21,7 @@ if A_IsAdmin                                       ; let a normal (non-admin) st
     DllCall("ChangeWindowMessageFilterEx", "Ptr", A_ScriptHwnd, "UInt", 0x8123, "UInt", 1, "Ptr", 0)
 ; VERSION: X.Y.Z, each a single digit, counted like an odometer: every release adds 1 to Z; 9 rolls over (1.9.9 -> 2.0.0).
 ; This line is the only place the version lives (the installer and updater read it from here).
-FCO_VERSION := "1.9.4"
+FCO_VERSION := "1.9.5"
 FCO_REPO := "jcbasquez/FCO"                     ; GitHub repo that hosts the releases
 ; ============================================================================================
 ;  Forever Claude Overlay (FCO)  -  a Blizzard-style chat panel for talking to Claude in WoW.
@@ -128,7 +128,9 @@ WriteClaudeSettings() {
     js := '{`n  "permissions": {`n    "allow": [`n'
         . '      "Bash(powershell -NoProfile -ExecutionPolicy Bypass -File wait-next.ps1)",`n'
         . '      "PowerShell(powershell -NoProfile -ExecutionPolicy Bypass -File wait-next.ps1)",`n'
-        . '      "Read(./**)",`n      "Edit(./reply.txt)",`n      "Edit(./status.txt)",`n'
+        . '      "Read(./**)",`n      "Edit(./reply.txt)",`n      "Edit(./status.txt)",`n      "Edit(./game-notes.md)",`n'
+        . '      "Write(./reply.txt)",`n      "Write(./status.txt)",`n      "Write(./game-notes.md)",`n'
+        . '      "WebSearch",`n      "WebFetch",`n'
         . '      "Read(~/AppData/Local/Temp/FCO-captures/**)"`n    ]'
         . (deny != "" ? ',`n    "deny": [`n      ' deny '`n    ]' : "") '`n  }`n}`n'
     try {
@@ -238,7 +240,7 @@ BODY := [statusTxt, connTxt, profTxt, hist, bClearI, bClear, inp, bSend, bCap, b
 ROW := [bCap, bFocus, bShow, bLib, bSnap, bCopy, bQuick]
 
 Hint(bProf, "Profiles: switch character, auto-detect, links & notes"), Hint(bSet, "Settings"), Hint(bHelp, "How FCO works")
-bHelp.OnEvent("Click", (*) => ShowGuide()), connTxt.OnEvent("Click", (*) => StartClaude())
+bHelp.OnEvent("Click", (*) => ShowGuide()), connTxt.OnEvent("Click", (*) => st.waiting ? CancelWait() : StartClaude())
 Hint(bHide, "Hide (Scroll Lock off)"), Hint(bPower, "Power: exit FCO, exit WoW, restart or shut down your PC")
 Hint(bAdmin, "FCO is not running as administrator. Click to fix (needed for Restart / Shut down)")
 Hint(bDiscord, "Discord quick join: your 2 saved channels (set them in Settings > Discord)")
@@ -332,7 +334,8 @@ RecoverLibrary()
 SetTimer RenameForNaming, -800                    ; profile names follow Settings > Profile > Profile names
 SetTimer CharWatch, 3000                          ; character data saved by the WoW addon (one timer only:
                                                   ; a 2nd SetTimer on the same function would replace this one)
-; Out-of-usage grey-out + countdown: PAUSED (not finished). Turn on with: SetTimer LimitCheck, 10000 / SetTimer LimitShow, 1000
+SetTimer LimitCheck, 10000                         ; out of Claude usage: grey-out + countdown to the reset
+SetTimer LimitShow, 1000
 for w in [g]
     DllCall("dwmapi\DwmSetWindowAttribute", "Ptr", w.Hwnd, "UInt", 33, "Int*", 3, "UInt", 4)   ; Windows 11: soft rounded corners + shadow
 SetCapsKeys(S["CapsKeys"])
@@ -536,8 +539,9 @@ SendChat(withShot := false) {
 ; SHOW ME button. FCO's own windows are left out of the picture (no hiding, no flicker). It stays on
 ; this PC; Claude only opens it when its answer is about something on screen.
 QuietShot() {
-    img := DIR "\screen.png"
+    img := DIR "\screen.jpg"
     try FileDelete img
+    try FileDelete DIR "\screen.png"              ; from FCO 1.9.4 and older
     wins := [g.Hwnd]
     if st.lib
         wins.Push(st.lib.Hwnd)
@@ -545,8 +549,7 @@ QuietShot() {
         wins.Push(st.settings.Hwnd)
     for h in wins
         DllCall("SetWindowDisplayAffinity", "Ptr", h, "UInt", 0x11)    ; WDA_EXCLUDEFROMCAPTURE
-    area := S["CaptureArea"] = "WoW window" ? " -WoW" : ""
-    try RunWait 'powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' DIR '\Capture.ps1" "' img '"' area,, "Hide"
+    Shot(img, 1568)                                ; 1568 px = the most Claude looks at anyway
     for h in wins
         DllCall("SetWindowDisplayAffinity", "Ptr", h, "UInt", 0)
     return FileExist(img) ? img : ""
@@ -604,6 +607,26 @@ ToInbox(full, shown := "") {
 SetWaiting(on) {
     st.waiting := on
     SetTimer UnlockLate, on ? -240000 : 0
+    if on
+        SetGem("…", "E0C040"), SetTxt(statusTxt, "Sent. Waiting for Claude… (click ✕ top right to cancel)")
+    UpdateConn()
+    ShowHistory()
+}
+
+; Cancel: background Claude is stopped for real (no usage wasted). A Claude window can't be stopped from
+; FCO; FCO just stops waiting, and a late answer still shows up quietly.
+CancelWait() {
+    if !st.waiting
+        return
+    SetTimer UnlockLate, 0
+    st.waiting := false
+    if HelperPid() {
+        try FileAppend "", DIR "\cancel.flag"
+        AddHist("Note", "Cancelled. Background Claude stopped that answer.")
+    } else
+        AddHist("Note", "Stopped waiting. (A Claude window can't be stopped from FCO: if its answer still comes, it shows here.)")
+    st.quietNext := true
+    SetGem("•", "B0A080"), SetTxt(statusTxt, "Cancelled. Type your next message.")
     UpdateConn()
     ShowHistory()
 }
@@ -628,8 +651,7 @@ Capture() {
     }
     Sleep 150
     num := st.photos.Length + 1
-    area := S["CaptureArea"] = "WoW window" ? " -WoW" : ""
-    RunWait 'powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' DIR '\Capture.ps1" "' PhotoPath(num) '"' area,, "Hide"
+    Shot(PhotoPath(num))
     if st.shown
         g.Show("NoActivate")
     st.capturing := false
@@ -655,6 +677,69 @@ Capture() {
 }
 
 ToggleLibrary() => st.lib ? CloseLibrary() : OpenLibrary()
+
+; Screen photo taken inside FCO (GDI): ~0.1 s instead of ~1.3 s for starting PowerShell, so pressing
+; Enter no longer freezes FCO. Whole screen, or the WoW window (Settings > Capture). maxEdge > 0 = shrink
+; to that size. A .jpg name saves a JPEG (quality 85), anything else a PNG. Also writes <file>.rect:
+; where on the screen the photo was taken (FCO draws Claude's marks from it). Falls back to Capture.ps1.
+Shot(out, maxEdge := 0) {
+    try {
+        ShotGdi(out, maxEdge)
+        if FileExist(out)
+            return true
+    } catch as e
+        LogError(e, 0)
+    area := S["CaptureArea"] = "WoW window" ? " -WoW" : ""
+    try RunWait 'powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' DIR '\Capture.ps1" "' out '"' area,, "Hide"
+    return FileExist(out) != ""
+}
+
+ShotGdi(out, maxEdge) {
+    GdipStart()
+    x := 0, y := 0, w := A_ScreenWidth, h := A_ScreenHeight
+    if (S["CaptureArea"] = "WoW window" && (wowH := WowWin())) {
+        WinGetPos &wx, &wy, &pw, &ph, wowH
+        if (pw > 100 && ph > 100)
+            x := wx, y := wy, w := pw, h := ph
+    }
+    sdc := DllCall("GetDC", "Ptr", 0, "Ptr"), mdc := DllCall("CreateCompatibleDC", "Ptr", sdc, "Ptr")
+    hbm := DllCall("CreateCompatibleBitmap", "Ptr", sdc, "Int", w, "Int", h, "Ptr")
+    obm := DllCall("SelectObject", "Ptr", mdc, "Ptr", hbm, "Ptr")
+    DllCall("BitBlt", "Ptr", mdc, "Int", 0, "Int", 0, "Int", w, "Int", h, "Ptr", sdc, "Int", x, "Int", y, "UInt", 0x00CC0020)
+    DllCall("SelectObject", "Ptr", mdc, "Ptr", obm), DllCall("DeleteDC", "Ptr", mdc), DllCall("ReleaseDC", "Ptr", 0, "Ptr", sdc)
+    bmp := 0
+    DllCall("gdiplus\GdipCreateBitmapFromHBITMAP", "Ptr", hbm, "Ptr", 0, "Ptr*", &bmp)
+    DllCall("DeleteObject", "Ptr", hbm)
+    if !bmp
+        throw Error("Screen photo failed")
+    if (maxEdge && Max(w, h) > maxEdge) {
+        k := maxEdge / Max(w, h), nw := Round(w * k), nh := Round(h * k), sm := 0, gr := 0
+        DllCall("gdiplus\GdipCreateBitmapFromScan0", "Int", nw, "Int", nh, "Int", 0, "Int", 0x26200A, "Ptr", 0, "Ptr*", &sm)
+        DllCall("gdiplus\GdipGetImageGraphicsContext", "Ptr", sm, "Ptr*", &gr)
+        DllCall("gdiplus\GdipSetInterpolationMode", "Ptr", gr, "Int", 7)
+        DllCall("gdiplus\GdipDrawImageRectI", "Ptr", gr, "Ptr", bmp, "Int", 0, "Int", 0, "Int", nw, "Int", nh)
+        DllCall("gdiplus\GdipDeleteGraphics", "Ptr", gr), DllCall("gdiplus\GdipDisposeImage", "Ptr", bmp)
+        bmp := sm
+    }
+    jpg := (SubStr(out, -4) = ".jpg"), ep := 0
+    if jpg {                                       ; EncoderParameters: 1 x Quality = 85
+        static q := Buffer(4, 0)
+        NumPut("UInt", 85, q), po := A_PtrSize = 8 ? 8 : 4
+        ep := Buffer(po + 24 + A_PtrSize, 0), NumPut("UInt", 1, ep)
+        DllCall("ole32\CLSIDFromString", "Str", "{1D5BE4B5-FA4A-452D-9CDD-5DB35105E7EB}", "Ptr", ep.Ptr + po, "HRESULT")
+        NumPut("UInt", 1, ep, po + 16), NumPut("UInt", 4, ep, po + 20), NumPut("Ptr", q.Ptr, ep, po + 24)
+    }
+    enc := GuidBuf(jpg ? "{557CF401-1A04-11D3-9A73-0000F81EF32E}" : "{557CF406-1A04-11D3-9A73-0000F81EF32E}")
+    tmp := out ".part"
+    try FileDelete tmp
+    r := DllCall("gdiplus\GdipSaveImageToFile", "Ptr", bmp, "WStr", tmp, "Ptr", enc, "Ptr", ep ? ep.Ptr : 0)
+    DllCall("gdiplus\GdipDisposeImage", "Ptr", bmp)
+    if r
+        throw Error("Saving the screen photo failed (" r ")")
+    FileMove tmp, out, true                        ; Claude never opens a half-written picture
+    try FileDelete out ".rect"
+    FileAppend x " " y " " w " " h, out ".rect"
+}
 
 ; The mouse pointer while highlighting: a yellow highlighter pen (from the Windows icon font), tip = click point.
 PenCursor() {
@@ -751,8 +836,7 @@ Highlighter(autoAsk := false) {
     if (ok && rw > 8 && rh > 8) {
         Sleep 120                                  ; let the box vanish before the picture
         img := DIR "\focus.png"
-        area := S["CaptureArea"] = "WoW window" ? " -WoW" : ""
-        RunWait 'powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' DIR '\Capture.ps1" "' img '"' area,, "Hide"
+        Shot(img)
         px := 0, py := 0, pw := sw, ph := sh
         try {
             r := StrSplit(Trim(FileRead(img ".rect"), " `t`r`n"), " ")
@@ -1258,7 +1342,8 @@ CheckFiles() {
         SetWaiting(false)
         if st.collapsed
             SetUnread(true)
-        if !st.shown && S["PopOnReply"] && S["FollowScrollLock"] {
+        quiet := st.HasOwnProp("quietNext") && st.quietNext, st.quietNext := false
+        if !quiet && !st.shown && S["PopOnReply"] && S["FollowScrollLock"] {
             st.popup := true                       ; popped up by a reply: don't grab the keyboard
             SetScrollLockState "On"
         }
@@ -1283,7 +1368,7 @@ ClaudeAlive() {
 
 UpdateConn() {
     if st.waiting
-        t := "◆ Claude is thinking" SubStr("...", 1, Mod(A_TickCount // 600, 3) + 1), c := "E0C040"
+        t := "✕  Claude is thinking" SubStr("...", 1, Mod(A_TickCount // 600, 3) + 1), c := "E0C040"
     else if ClaudeAlive()
         t := "● Claude listening", c := "50E070"
     else
@@ -2616,7 +2701,7 @@ LimitCheck() {
     was := Limited()
     st.limitUntil := ""
     try {
-        fh := FileOpen(newest, "r", "UTF-8"), fh.Pos := Max(0, sz - 65536), tail := fh.Read(), fh.Close()
+        fh := FileOpen(newest, "r", "UTF-8"), fh.Pos := Max(0, sz - 262144), tail := fh.Read(), fh.Close()
     } catch
         return
     lines := StrSplit(tail, "`n"), i := lines.Length
@@ -2624,9 +2709,13 @@ LimitCheck() {
         ln := lines[i--]
         if !InStr(ln, '"type":"assistant"')
             continue
-        if InStr(ln, '"error":"rate_limit"') && RegExMatch(ln, '"timestamp":"([^"]+)"', &ts)
-            && RegExMatch(ln, 'resets (?:([A-Z][a-z]{2}) (\d{1,2}),? )?(\d{1,2})(?::(\d\d))?\s*(am|pm)', &r)
-            st.limitUntil := ResetTime(ts[1], r)
+        if InStr(ln, '"error":"rate_limit"') {
+            if RegExMatch(ln, '"resetsAt":(\d{9,11})', &ra)          ; exact reset time (Unix seconds, UTC)
+                st.limitUntil := DateAdd(DateAdd("19700101000000", ra[1] + 0, "Seconds"), DateDiff(A_Now, A_NowUTC, "Minutes"), "Minutes")
+            else if RegExMatch(ln, '"timestamp":"([^"]+)"', &ts)
+                && RegExMatch(ln, 'resets (?:([A-Z][a-z]{2}) (\d{1,2}),? )?(\d{1,2})(?::(\d\d))?\s*(am|pm)', &r)
+                st.limitUntil := ResetTime(ts[1], r)
+        }
         break                                      ; only Claude's latest answer counts
     }
     if (was && !Limited())
@@ -3447,7 +3536,7 @@ ShowMarks(&text) {
         pos := m.Pos + m.Len
         rc := [0, 0, A_ScreenWidth, A_ScreenHeight]
         try {
-            r := StrSplit(Trim(FileRead((m[2] = "screen" ? DIR "\screen.png" : PhotoPath(m[2])) ".rect"), " `r`n"), " ")
+            r := StrSplit(Trim(FileRead((m[2] = "screen" ? DIR "\screen.jpg" : PhotoPath(m[2])) ".rect"), " `r`n"), " ")
             if (r.Length = 4)
                 rc := [r[1] + 0, r[2] + 0, r[3] + 0, r[4] + 0]
         }
@@ -3771,7 +3860,8 @@ Join(arr) {
 }
 
 LogError(err, mode) {
-    try FileAppend FormatTime(, "yyyy-MM-dd HH:mm:ss") " | " err.Message " | " err.What " | line " err.Line "`n", A_ScriptDir "\errors.log"
+    try FileAppend FormatTime(, "yyyy-MM-dd HH:mm:ss") " | v" FCO_VERSION " | " err.Message " | " err.What " | line " err.Line
+        . " | " StrReplace(StrReplace(Trim(err.Stack, "`r`n "), "`r"), "`n", " <- ") "`n", A_ScriptDir "\errors.log"
     return 1                                       ; 1 = don't show the error box
 }
 
@@ -3782,7 +3872,7 @@ LogError(err, mode) {
 ;  - maybe   = FCO shows what it has + "Ask Claude anyway" (saved macros, saved answers, lookups, notes)
 ;  - no idea = the message goes to Claude, as before
 ;  "Did you mean" choices when two things fit; saved answers are reused only for the same question,
-;  never for follow-ups ("and for prot?"), and expire after 7 days (patches change the game).
+;  never for follow-ups ("and for prot?"), and expire after 1 day (patches change the game).
 ;  Start a message with ! to always ask Claude. Counts per day in bot-stats.ini ("usage").
 ; ============================================================================================
 BotAnswer(q) {
@@ -3839,7 +3929,7 @@ BotHelpText() {
         . "- **Controls:** settings, photos, guide, copy, clear chat, clear marks, join discord, a volume mix name, switch to <profile>`n"
         . "- **Your character:** my level, my gold, my rep with Orgrimmar, my quests, my guides`n"
         . "- **Macros:** every macro Claude writes is saved. Ask ``my charge macro`` or ``my macros```n"
-        . "- **Repeat questions:** the same question within 7 days shows Claude's earlier answer`n"
+        . "- **Repeat questions:** the same question within 24 hours shows Claude's earlier answer`n"
         . "- **Lookups:** where is Deadmire, what drops Ravager (Wowhead + your game notes)`n"
         . "- **Math:** 40 ap or 15 str, 12*4+3`n"
         . "- ``usage``: how much I answered vs Claude`n"
@@ -4204,14 +4294,14 @@ BotMacros(t, ask) {
 }
 
 ; ---- 5. same question as before ------------------------------------------------------------
-BotQA() {                                          ; Claude's answers from the last 7 days
+BotQA() {                                          ; Claude's answers from the last 24 hours
     static list := 0
     if list
         return list
     list := []
     if !FileExist(F.botQA)
         return list
-    keep := "", cut := DateAdd(A_Now, -7, "Days")
+    keep := "", cut := DateAdd(A_Now, -1, "Days")
     for line in StrSplit(FileRead(F.botQA, "UTF-8"), "`n", "`r") {
         p := StrSplit(line, "`t")
         if (p.Length < 3 || p[1] < SubStr(cut, 1, 12))
