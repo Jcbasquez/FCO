@@ -21,7 +21,7 @@ if A_IsAdmin                                       ; let a normal (non-admin) st
     DllCall("ChangeWindowMessageFilterEx", "Ptr", A_ScriptHwnd, "UInt", 0x8123, "UInt", 1, "Ptr", 0)
 ; VERSION: X.Y.Z, each a single digit, counted like an odometer: every release adds 1 to Z; 9 rolls over (1.9.9 -> 2.0.0).
 ; This line is the only place the version lives (the installer and updater read it from here).
-FCO_VERSION := "1.9.3"
+FCO_VERSION := "1.9.4"
 FCO_REPO := "jcbasquez/FCO"                     ; GitHub repo that hosts the releases
 ; ============================================================================================
 ;  Forever Claude Overlay (FCO)  -  a Blizzard-style chat panel for talking to Claude in WoW.
@@ -2530,6 +2530,8 @@ ShowGuide() {
     (
 FCO is a chat window over WoW. Type a question, press Enter, and Claude answers here.
 
+FCO HELPER: simple things are answered by FCO itself, instantly and without using Claude (controls, your level/gold/rep/quests, your saved macros, repeat questions, lookups, math). Type "what can you do" to see all. Start a message with ! to always ask Claude.
+
 CLAUDE: answers come from Claude running in its own window on your PC. Keep that window open (minimized is fine). If the top right says "Start Claude", click it.
 
 SHOW / HIDE: Scroll Lock, or the key you pick in Settings > General.
@@ -2541,16 +2543,17 @@ BUTTONS (hover any icon to see its name)
   Pin: SHOW ME. Instantly marks on your screen what Claude just talked about
   Picture: photo library, to browse, attach, enlarge or delete photos
   Camera + plane: take a photo and send it with your message
-  Copy: copy Claude's macro from the last answer, then paste it in WoW
+  Copy: copy Claude's macro from the last answer, then paste it in WoW (every macro also has its own Copy window in the chat)
+  Clear chat (under the chat): clears the chat at once, Undo for 8 seconds
   Lightning: quick actions (ready-made questions, your guide links, volume mixes)
-  Person: character profiles.  Gear: settings.  ?: this guide
+  Person: character profiles.  Gear: settings.  ?: this guide.  Discord logo: join your saved channels
   Power: exit FCO, exit WoW, restart or shut down the PC.  Amber ⚠: FCO isn't running as administrator (click to fix)
   Lock: each click = locked, then unlocked free form, then unlocked fixed shape. Unlocked: drag the right/bottom edge to resize
 
 IN WOW (FCO addon)
   /fco detect: send your character (gear, talents, stats) to your profile
   /fco chat: sort your chat into tabs
-  /fco detect: click Yes, your UI reloads for a moment and FCO gets your character.
+  After /fco detect, click Yes: your UI reloads for a moment and FCO gets your character.
   It also refreshes by itself every time you log out or /reload.
 
 TIPS

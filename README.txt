@@ -1,6 +1,6 @@
 ====================================================================
   FOREVER CLAUDE OVERLAY (FCO)
-  Version 1.9.3   |   Created by JB on December 8, 2026
+  Version 1.9.4   |   Created by JB on December 8, 2026
   Proprietary software. All rights reserved (see LICENSE.txt).
 ====================================================================
 
@@ -67,15 +67,20 @@ without alt-tabbing out of the game.
   Picture ........... Photo library: see your last 5 photos
   Camera + plane .... Take a photo AND send it with your message
   Copy sheets ....... Copy the macro from Claude's last answer,
-                      then paste it into WoW's macro window
+                      then paste it into WoW's macro window. Every
+                      macro also sits in its own "Copy window" in the
+                      chat, with a Copy button in its corner.
+  Clear chat ........ (under the chat, right side) Clears the chat
+                      at once, no Claude needed. Undo for 8 seconds.
   Lightning ......... Quick actions:
                       Quick questions (edit them in Settings > Chat)
                       Quick guides (your profile's guide links,
                         one by one or all at once, in your browser)
                       Volume mixes (switch to a saved mix)
 
-  Title bar:  ?  guide  |  person  profiles  |  gear  settings  |
-              minimize  |  taller chat  |  X  hide
+  Title bar:  Discord quick join  |  ?  guide  |  person  profiles  |
+              gear  settings  |  lock  size (locked / drag the right
+              or bottom edge to resize)  |  power  |  X  hide
   Power button: Exit FCO, Exit WoW Forever, Restart or Shut down your
   PC (each asks first). Restart / Shut down need FCO to run as
   administrator: an amber warning icon means it isn't; click it to fix
@@ -148,7 +153,9 @@ without alt-tabbing out of the game.
                 pick. Choose any font on your PC, size and colors.
   Theme ....... CUSTOMIZE CURRENT THEME makes an editable copy of
                 your theme: change every color and the title font.
-  Capture ..... Whole screen or WoW window only, hide FCO in photos
+  Capture ..... Whole screen or WoW window only, hide FCO in photos,
+                the quiet screen photo (only when a message is about
+                the screen, so Claude reads fewer pictures)
   Chat ........ Timestamps, history length, quick questions,
                 commands without brackets (type P3 or V1 instead of
                 [P3] or [V1]; a mix name works as a whole message)
@@ -156,8 +163,9 @@ without alt-tabbing out of the game.
   Volume ...... Up to 5 volume mixes (see VOLUME MIXES below)
   Claude ...... Auto-Claude: start Claude in the background with
                 FCO. SET UP CLAUDE installs Claude Code and logs
-                you in if needed. START NOW / STOP.
-  Ask Claude .. Ask Claude to add a feature to FCO itself
+                you in if needed. START NOW / STOP. FCO helper on/off,
+                cheaper Claude model for simple questions on/off.
+  Discord ..... Your 2 quick-join channels (see GOOD TO KNOW)
 
 
 --------------------------------------------------------------------
@@ -178,10 +186,29 @@ without alt-tabbing out of the game.
 
 
 --------------------------------------------------------------------
+  FCO HELPER  (answers without using Claude)
+--------------------------------------------------------------------
+
+  FCO answers simple things itself, instantly and for free. Its
+  answers show under the name FCO. Type  what can you do  to see all.
+  - Controls: settings, photos, copy, clear chat, clear marks,
+    join discord, a volume mix name, switch to <profile>
+  - Your character: my level, my gold, my rep with Orgrimmar,
+    my quests, my guides
+  - Macros: every macro Claude writes is saved. Ask  my charge macro
+    or  my macros  to get them back in a Copy window
+  - Repeat questions: the same question within 7 days shows Claude's
+    earlier answer (never for follow-ups like "and for prot?")
+  - Lookups: where is Deadmire, what drops Ravager (Wowhead link +
+    your game notes)
+  - Math: 40 ap or 15 str, 12*4+3
+  Not sure? It shows what it has plus "Ask Claude anyway". Start a
+  message with  !  to always ask Claude. Type  usage  to see how much
+  FCO answered vs Claude. Turn it off: Settings > Claude.
+
+
+--------------------------------------------------------------------
   GOOD TO KNOW
-- FCO's own helper answers simple things (controls, your character, saved macros,
-  repeat questions, lookups, math) without using Claude. Type "what can you do".
-  Start a message with ! to always ask Claude.
 --------------------------------------------------------------------
 
   - Requirements: Windows 10 or 11, AutoHotkey v2 (the installer
@@ -190,8 +217,9 @@ without alt-tabbing out of the game.
   - Screen marks: when Claude answers about a photo it can draw a green
     box over your screen around what it means (an item, a button).
     It's only a picture on top: nothing is sent to WoW.
-  - Cost: each message uses your normal Claude usage. While it
-    waits for you, Claude uses nothing.
+  - Cost: each message Claude answers uses your normal Claude usage.
+    Messages the FCO helper answers cost nothing, and while it waits
+    for you, Claude uses nothing.
   - Privacy: everything stays on your PC. Photos and messages only
     go to Claude when you send them.
   - The text says "Claude is thinking..." for a long time? Look
@@ -232,8 +260,8 @@ without alt-tabbing out of the game.
   and asks before updating. Your settings, profiles and chat are kept.
   Check by hand: right-click FCO > Check for updates.
   Turn it off: Settings > General. What changed: CHANGES.txt.
-  Version numbers: 1.1.0 -> 1.1.1 = fixes, 1.2.0 = new features,
-  2.0.0 = big overhaul.
+  Version numbers count like an odometer: every update adds 1 to the
+  last digit, and after 9 the next digit goes up (1.9.9 -> 2.0.0).
 
 
 --------------------------------------------------------------------
@@ -254,6 +282,6 @@ without alt-tabbing out of the game.
 
 
 ====================================================================
-  Forever Claude Overlay 1.2.0, created by JB on December 8, 2026.
+  Forever Claude Overlay, created by JB on December 8, 2026.
   Not made by or affiliated with Blizzard Entertainment or Anthropic.
 ====================================================================

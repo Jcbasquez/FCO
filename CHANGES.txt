@@ -2,6 +2,13 @@ FOREVER CLAUDE OVERLAY - CHANGES
 Version numbers: X.Y.Z, each a single digit, counted like an odometer.
   Every release adds 1 to the last digit; 9 rolls over (1.9.9 -> 2.0.0).
 
+1.9.4  (December 10, 2026)
+  - Polish: the README and the in-app guide (?) now cover the FCO helper,
+    Copy windows, Clear chat, the Discord button and the size lock, and no
+    longer mention the removed Ask Claude page or the old version rule.
+  - The uninstaller also removes the helper's saved answers, saved
+    macros and stats (unless you keep your data).
+
 1.9.3  (December 10, 2026)
   - FCO helper: FCO now answers simple things itself, instantly and
     without using Claude. Its answers show under the name FCO.
