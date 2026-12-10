@@ -1,6 +1,7 @@
 ====================================================================
   FOREVER CLAUDE OVERLAY (FCO)
-  Version 1.9.0   |   Created by JB on December 8, 2026
+  Version 1.9.1   |   Created by JB on December 8, 2026
+  Proprietary software. All rights reserved (see LICENSE.txt).
 ====================================================================
 
 FCO is a chat window that sits on top of World of Warcraft (made for
@@ -195,6 +196,12 @@ without alt-tabbing out of the game.
     something. (Auto-Claude has no window: see helper.log.)
   - Install folder (default): %LOCALAPPDATA%\Programs\FCO
     Your profiles, settings and chat history live there.
+  - Discord button (title bar): jumps to one of 2 saved channels.
+    Set them in Settings > Discord (paste a channel link or a server
+    invite). Discord starts first if it isn't open. A new server asks
+    you to click Join once, and voice needs Join Voice (Discord rules).
+  - FCO is restricted software: it can't be changed through FCO or
+    Claude, and modifying its files isn't allowed (LICENSE.txt).
   - Mac / Linux: not supported yet (FCO needs AutoHotkey, which is
     Windows only). The addon itself works on any system.
 

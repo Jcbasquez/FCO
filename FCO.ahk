@@ -1,4 +1,4 @@
-#Requires AutoHotkey v2.0
+﻿#Requires AutoHotkey v2.0
 #SingleInstance Off                                ; FCO handles it itself, below: only one FCO at a time
 FCO_MUTEX := 0, KEEP_LIB := false
 if !(A_Args.Length && A_Args[1] = "--selftest") {
@@ -19,9 +19,9 @@ if !(A_Args.Length && A_Args[1] = "--selftest") {
 OnMessage(0x8123, (*) => (ShowPanel(), 0))         ; another start of FCO asks this one to show itself
 if A_IsAdmin                                       ; let a normal (non-admin) start of FCO reach this one
     DllCall("ChangeWindowMessageFilterEx", "Ptr", A_ScriptHwnd, "UInt", 0x8123, "UInt", 1, "Ptr", 0)
-; VERSION: MAJOR.MINOR.PATCH. PATCH = fixes only, MINOR = new features, MAJOR = big overhaul.
+; VERSION: X.Y.Z, each a single digit, counted like an odometer: every release adds 1 to Z; 9 rolls over (1.9.9 -> 2.0.0).
 ; This line is the only place the version lives (the installer and updater read it from here).
-FCO_VERSION := "1.9.0"
+FCO_VERSION := "1.9.1"
 FCO_REPO := "jcbasquez/FCO"                     ; GitHub repo that hosts the releases
 ; ============================================================================================
 ;  Forever Claude Overlay (FCO)  -  a Blizzard-style chat panel for talking to Claude in WoW.
@@ -67,7 +67,8 @@ DEF := Map(
     "CTrim", "E8C25A", "CGold", "FFD100", "CText", "EADFC4", "CInset", "0B0907", "CFont", "Friz Quadrata TT",
     "CaptureArea", "Full screen", "HideOnCapture", 1, "AutoAttach", 0,
     "Timestamps", 1, "KeepLines", 300, "Profile", "", "FirstRunDone", 0,
-    "NoBrackets", 0, "SpotShots", 1, "RunAsAdmin", 0, "AutoCallSwitch", 0, "CallMix", "V2", "NoCallMix", "V1", "AutoClaude", 0)
+    "NoBrackets", 0, "SpotShots", 1, "RunAsAdmin", 0, "AutoCallSwitch", 0, "CallMix", "V2", "NoCallMix", "V1", "AutoClaude", 0,
+    "Discord1Name", "", "Discord1Link", "", "Discord2Name", "", "Discord2Link", "", "DiscordPath", "")
 CHOICES := Map(
     "Theme", ["Horde", "Alliance", "Neutral", "Arcane", "Custom"],
     "Opacity", [60, 70, 80, 90, 95, 100],
@@ -89,6 +90,57 @@ S := Map()
 for k, v in DEF
     S[k] := IniRead(F.ini, "s", k, v)
 
+; ---------------- developer key ----------------
+; FCO is restricted software: only its developer may change it. Changing FCO through FCO (the Ask Claude
+; page, feature requests, Claude editing program files) needs the developer key, a file that exists only
+; on the developer's PC. Only its SHA-256 fingerprint is here; the key itself can't be worked out from it.
+DEV_KEY_FILE := EnvGet("APPDATA") "\FCO-Developer\dev.key"
+DEV_KEY_HASH := "8b01cd0e681ca4d2bb45a1f304ab69cfe7feb8f5446519bb240a0649a8654086"
+IsDev() {
+    static ok := ""
+    if (ok = "")
+        try ok := FileExist(DEV_KEY_FILE) && Sha256(Trim(FileRead(DEV_KEY_FILE, "UTF-8"), " `t`r`n")) = DEV_KEY_HASH
+        catch
+            ok := false
+    return ok
+}
+Sha256(text) {
+    n := StrPut(text, "UTF-8") - 1, buf := Buffer(Max(n, 1)), StrPut(text, buf, "UTF-8")
+    hash := Buffer(32, 0), alg := 0
+    DllCall("bcrypt\BCryptOpenAlgorithmProvider", "Ptr*", &alg, "WStr", "SHA256", "Ptr", 0, "UInt", 0)
+    DllCall("bcrypt\BCryptHash", "Ptr", alg, "Ptr", 0, "UInt", 0, "Ptr", buf, "UInt", n, "Ptr", hash, "UInt", 32)
+    DllCall("bcrypt\BCryptCloseAlgorithmProvider", "Ptr", alg, "UInt", 0)
+    hex := ""
+    loop 32
+        hex .= Format("{:02x}", NumGet(hash, A_Index - 1, "UChar"))
+    return hex
+}
+; Claude Code's permissions for this folder. Without the key, Claude can't edit FCO's program files at all
+; (deny rules can't be approved away); it may only write its answer and its game notes.
+WriteClaudeSettings() {
+    deny := ""
+    if !IsDev()
+        for p in ["./FCO.ahk", "./FCO.exe", "./*.ps1", "./*.cmd", "./CLAUDE.md", "./README.txt", "./CHANGES.txt", "./LICENSE.txt"
+            , "./install.json", "./settings.ini", "./.claude/**", "//**/Interface/AddOns/FCO/**"]
+            for t in ["Edit", "Write"]
+                deny .= (deny = "" ? "" : ",`n      ") '"' t "(" p ')"'
+    js := '{`n  "permissions": {`n    "allow": [`n'
+        . '      "Bash(powershell -NoProfile -ExecutionPolicy Bypass -File wait-next.ps1)",`n'
+        . '      "PowerShell(powershell -NoProfile -ExecutionPolicy Bypass -File wait-next.ps1)",`n'
+        . '      "Read(./**)",`n      "Edit(./reply.txt)",`n      "Edit(./status.txt)",`n'
+        . '      "Read(~/AppData/Local/Temp/FCO-captures/**)"`n    ]'
+        . (deny != "" ? ',`n    "deny": [`n      ' deny '`n    ]' : "") '`n  }`n}`n'
+    try {
+        DirCreate DIR "\.claude"
+        f := DIR "\.claude\settings.json"
+        if (!FileExist(f) || FileRead(f, "UTF-8") != js) {
+            try FileDelete f
+            FileAppend js, f, "UTF-8-RAW"
+        }
+    }
+}
+WriteClaudeSettings()
+
 THEMES := Map(
     "Horde",    {acc1: 0xFF8E1B12, acc2: 0xFF3A0805, bg1: 0xFF1E1410, bg2: 0xFF0B0806, btn1: 0xFF9A1A12, btn2: 0xFF480A06, trim: 0xFFE8C25A, gold: "FFD100", text: "EADFC4", inset: "0B0907", font: "Friz Quadrata TT"},
     "Alliance", {acc1: 0xFF1F3F86, acc2: 0xFF0A1536, bg1: 0xFF121826, bg2: 0xFF07090F, btn1: 0xFF23489A, btn2: 0xFF0D1C46, trim: 0xFFE8C25A, gold: "FFD100", text: "EADFC4", inset: "0B0907", font: "Friz Quadrata TT"},
@@ -103,7 +155,7 @@ st := {collapsed: false, big: IniRead(F.pos, "pos", "big", 0) + 0
     , sizeLock: IniRead(F.pos, "pos", "lock", 1) + 0, ratioFixed: IniRead(F.pos, "pos", "ratio", 1) + 0
     , cw: IniRead(F.pos, "pos", "w", 0) + 0, ch: IniRead(F.pos, "pos", "h", 0) + 0, shown: false, typing: false, waiting: false
     , capturing: false, menuOpen: false, popup: false, lastReply: "", unread: false, stamps: Map()
-    , prevWin: 0, connT: "", histText: "", W: 410, H: 300, settings: 0, typeAt: 0, limitUntil: "", limitBack: false, limG: 0, marks: [], markStep: 0, focusNext: false
+    , prevWin: 0, connT: "", histText: "", W: 410, H: 300, settings: 0, typeAt: 0, limitUntil: "", limitBack: false, limG: 0, marks: [], markStep: 0, focusNext: false, frozen: false, upd: 0, dcWait: 0, tucked: []
     , photoNum: 0, photos: [], lib: 0, libBg: 0, detectMode: "", libIdx: 1, libW: 0, libH: 0, libPic: 0, libBadge: 0, libCount: 0}
 
 ; ---------------- the panel ----------------
@@ -158,6 +210,8 @@ bLock := g.AddText("BackgroundTrans Center 0x200", "")
 bHide := g.AddText("BackgroundTrans Center 0x200", Chr(0xE8BB))
 bPower := g.AddText("BackgroundTrans Center 0x200", Chr(0xE7E8))
 bAdmin := g.AddText("BackgroundTrans Center 0x200", Chr(0xE7BA))
+DISCORD_ICO := DiscordIcon()                       ; Discord's own logo when Discord is installed, else a chat icon
+bDiscord := DISCORD_ICO != "" ? g.AddPicture("BackgroundTrans w16 h16", DISCORD_ICO) : g.AddText("BackgroundTrans Center 0x200", Chr(0xE8F2))
 statusTxt := g.AddText("BackgroundTrans", "")
 connTxt := g.AddText("BackgroundTrans Right", "")
 profTxt := g.AddText("BackgroundTrans Right", "")
@@ -182,6 +236,8 @@ Hint(bProf, "Profiles: switch character, auto-detect, links & notes"), Hint(bSet
 bHelp.OnEvent("Click", (*) => ShowGuide()), connTxt.OnEvent("Click", (*) => StartClaude())
 Hint(bHide, "Hide (Scroll Lock off)"), Hint(bPower, "Power: exit FCO, exit WoW, restart or shut down your PC")
 Hint(bAdmin, "FCO is not running as administrator. Click to fix (needed for Restart / Shut down)")
+Hint(bDiscord, "Discord quick join: your 2 saved channels (set them in Settings > Discord)")
+bDiscord.OnEvent("Click", (*) => DiscordMenu())
 Hint(bSend, "Send to Claude (Enter)"), Hint(bCap, "Capture: take a photo for the library")
 Hint(bFocus, "Highlighter: drag a box on your screen, Claude focuses there in your next message")
 Hint(bLib, "Photo library: your last 5 photos"), Hint(bSnap, "Snap + ask: take a photo and send it with your message")
@@ -202,7 +258,7 @@ bSnap.OnEvent("Click", (*) => SendChat(true))
 bCopy.OnEvent("Click", (*) => CopyReply())
 bQuick.OnEvent("Click", (*) => QuickMenu())
 bShow.OnEvent("Click", (*) => ShowMe())
-for c in [bHelp, bProf, bSet, bLock, bPower, bHide, bAdmin, bSend, bCap, bFocus, bShow, bLib, bSnap, bCopy, bQuick]
+for c in [bHelp, bProf, bSet, bLock, bPower, bHide, bAdmin, bDiscord, bSend, bCap, bFocus, bShow, bLib, bSnap, bCopy, bQuick]
     c.OnEvent("DoubleClick", (*) => 0)             ; a fast second click isn't lost as a double-click
 DllCall("uxtheme\SetWindowTheme", "Ptr", hist.Hwnd, "Str", "DarkMode_Explorer", "Ptr", 0)   ; dark scrollbar
 SetCue(inp, "Ask Claude…   [P1] photo · [V1] volume mix")
@@ -300,16 +356,21 @@ NumpadEnter::SendChat()
 Esc::StopTyping()
 #HotIf st.settings && WinActive("ahk_id " st.settings.Hwnd) && !SettingsTyping()
 Esc::CloseSettings()
+#HotIf st.upd && WinActive("ahk_id " st.upd.Hwnd)
+Esc::UpdateClose()
 #HotIf
 
 ; ============================================================================================
 ;  Show / hide
 ; ============================================================================================
 Follow() {
-    if st.capturing || st.menuOpen
+    if st.capturing
         return
     want := S["FollowScrollLock"] ? GetKeyState("ScrollLock", "T") : true
-    if want && S["OnlyOverWoW"] && !(WinActive("ahk_exe Wow.exe") || WinActive("ahk_id " g.Hwnd))
+    if st.menuOpen {                               ; a menu is open: only Scroll Lock off matters (it closes the menu too)
+        if want
+            return
+    } else if want && S["OnlyOverWoW"] && !(WinActive("ahk_exe Wow.exe") || WinActive("ahk_id " g.Hwnd))
         want := false
     if want && !st.shown {
         if st.HasOwnProp("opFull")                 ; come back at full strength (no faded flash)
@@ -317,12 +378,20 @@ Follow() {
         g.Show("NoActivate")
         st.shown := true
         KeepOnScreen()
+        for w in st.tucked                         ; windows hidden along with the panel come back with it
+            try w.Show("NoActivate")
+        st.tucked := []
         if S["TypeOnOpen"] && !st.popup && !st.collapsed
             StartTyping()
         st.popup := false
     } else if !want && st.shown {
+        if st.menuOpen                             ; an open FCO menu closes with the panel
+            DllCall("EndMenu"), st.menuOpen := false
         g.Hide()                                   ; hide first, then hand the keyboard back: no flash
         st.shown := false
+        for w in [st.settings, st.upd]             ; settings / update window hide too (typed text is kept)
+            if (w && DllCall("IsWindowVisible", "Ptr", w.Hwnd))
+                w.Hide(), st.tucked.Push(w)
         if st.lib
             CloseLibrary()
         if st.typing
@@ -476,6 +545,8 @@ ResolvePhotos(text, &missing) {
 }
 
 ToInbox(full, shown := "") {
+    if !IsDev()                                    ; only the developer's FCO can send a feature request
+        full := RegExReplace(full, "i)\[\s*FCO\s+FEATURE\s+REQUEST\s*\]", "(feature idea)")
     prof := S["Profile"] != "" ? "[profile: " S["Profile"] "] " : ""
     loop 5 {                                       ; retry if the file is busy for a moment
         try {
@@ -1382,7 +1453,30 @@ ClearHistory() {
 ; ============================================================================================
 ScaleF() => Map("Small", 0.9, "Normal", 1.0, "Large", 1.2)[S["Scale"]]
 
+; Rebuilds the panel's look while its painting is on hold, then shows the finished result in one go
+; (otherwise every font change and the new frame art paint one by one: the panel blinks and text vanishes).
 ApplyLook() {
+    Frozen(g, ApplyLookNow)
+    ShowHistory()
+}
+
+; Runs fn while the window doesn't paint, then paints it once, complete. Only for a window already on screen.
+; (LockWindowUpdate, not WM_SETREDRAW: that one briefly takes a see-through window off the screen.)
+Frozen(gw, fn) {
+    vis := DllCall("IsWindowVisible", "Ptr", gw.Hwnd)
+    locked := vis && DllCall("LockWindowUpdate", "Ptr", gw.Hwnd)
+    st.frozen := vis
+    try fn()
+    finally {
+        st.frozen := false
+        if locked
+            DllCall("LockWindowUpdate", "Ptr", 0)  ; on again, then one complete repaint
+        if vis
+            DllCall("RedrawWindow", "Ptr", gw.Hwnd, "Ptr", 0, "Ptr", 0, "UInt", 0x585)
+    }
+}
+
+ApplyLookNow() {
     global GOLD, PARCH, INSET, TFONT
     T := Th(), GOLD := T.gold, PARCH := T.text, INSET := T.inset, TFONT := T.font
     sc := ScaleF()
@@ -1395,6 +1489,8 @@ ApplyLook() {
     gem.SetFont("s" Round(10 * sc) " bold", "Segoe UI Symbol")
     for c in [bHelp, bProf, bSet, bLock, bPower, bHide, bAdmin]
         c.SetFont("s" Round(10 * sc) " norm c" GOLD, ICONF)
+    if (bDiscord.Type = "Text")
+        bDiscord.SetFont("s" Round(10 * sc) " norm c" GOLD, ICONF)
     bAdmin.SetFont("cFFA726")                          ; the not-admin warning stays amber
     statusTxt.SetFont("s" fs " bold cFFFFFF", S["Universal"] ? S["UniFont"] : TFONT)
     connTxt.SetFont("s" Round(8 * sc) " norm", TFONT)
@@ -1410,7 +1506,6 @@ ApplyLook() {
     st.connT := ""
     Layout()
     UpdateConn()
-    ShowHistory()
 }
 
 Layout() {
@@ -1422,15 +1517,20 @@ Layout() {
     ttl.Move(Z(28), Z(5), tw, Z(20))
     verTxt.Move(Z(28) + TextWidth("Forever Claude Overlay", Round(9 * sc), TFONT, true) + Z(6), Z(6), Z(44), Z(20))
     bx := W - Z(8)
-    for c in [bHide, bPower, bLock, bSet, bProf, bHelp, bAdmin] {
+    for c in [bHide, bPower, bLock, bSet, bProf, bHelp, bDiscord, bAdmin] {
         if (c = bAdmin && A_IsAdmin) {            ; running as administrator: no warning
             c.Visible := false
             continue
         }
         cw := c = bLock ? Z(36) : Z(20)
         bx -= cw + Z(2)
-        c.Move(bx, Z(5), cw, Z(20))
+        if (c = bDiscord && c.Type = "Pic")       ; the logo: 16 px, centered in its slot
+            c.Move(bx + (cw - Z(16)) // 2, Z(7), Z(16), Z(16))
+        else
+            c.Move(bx, Z(5), cw, Z(20))
     }
+    verTxt.GetPos(&vx, , &vw)                     ; narrow panel: drop the version number rather than overlap the icons
+    verTxt.Visible := !st.unread && vx + Min(vw, TextWidth("v" FCO_VERSION, Round(7 * sc), "Segoe UI") + 4) < bx - Z(4)
     SetTxt(bLock, st.sizeLock ? Chr(0xE72E) : Chr(0xE785) Chr(st.ratioFixed ? 0xE799 : 0xE7A8))
     Hint(bLock, st.sizeLock ? "Size locked.  Click = unlock (free form)"
         : st.ratioFixed ? "Unlocked, fixed shape: drag the right or bottom edge.  Click = lock"
@@ -1479,7 +1579,7 @@ Layout() {
     bg.Value := "HBITMAP:" DrawFrame(W, H, tH, boxes, buttons, FrameT())
     bg.Move(0, 0, W, H)
     st.W := W, st.H := H
-    if st.shown {
+    if (st.shown && !st.frozen) {
         g.Show("NoActivate w" W " h" H)
         KeepOnScreen()
     } else
@@ -1709,7 +1809,9 @@ Diamond(gr, cx, cy, r, col) {
 ; ============================================================================================
 ;  Settings window
 ; ============================================================================================
-SETTING_PAGES := ["General", "Look", "Text", "Theme", "Marks", "Capture", "Chat", "Profile", "Volume", "Claude", "Ask Claude"]
+SETTING_PAGES := ["General", "Look", "Text", "Theme", "Marks", "Capture", "Chat", "Profile", "Volume", "Discord", "Claude"]
+if IsDev()                                         ; changing FCO itself: developer only
+    SETTING_PAGES.Push("Developer")
 LABELS := Map(
     "NoBrackets", "Commands without brackets (P2, V1, Game Mix)",
     "SpotShots", "Quiet screen photo with each message (instant SHOW ME)",
@@ -1746,6 +1848,7 @@ OpenSettings(page := "General") {
     }
     S["RunAsAdmin"] := AdminTaskExists() ? 1 : 0   ; the box shows whether the task really exists
     W := 560, H := 520, tH := 30
+    ; Built completely while hidden and shown once at the end: no flash of all pages drawn on top of each other.
     sg := Gui("+AlwaysOnTop -Caption +ToolWindow +OwnDialogs", "FCO Settings")
     st.settings := sg
     sg.BackColor := "0B0806", sg.MarginX := 0, sg.MarginY := 0
@@ -1781,6 +1884,14 @@ OpenSettings(page := "General") {
         st.pageBoxes[p].Push([x, y, w, h])
         sg.SetFont("s9 norm cFFFFFF", TFONT)
         e := sg.AddEdit("x" x + 3 " y" y + 3 " w" w - 6 " h" h - 6 " -E0x200 Multi WantReturn Background" INSET, text)
+        PageAdd(p, e)
+        return e
+    }
+    LineBox(p, x, y, w, text, cue) {               ; one-line text box (name, link)
+        st.pageBoxes[p].Push([x, y, w, 26])
+        sg.SetFont("s9 norm cFFFFFF", "Segoe UI")
+        e := sg.AddEdit("x" x + 4 " y" y + 5 " w" w - 8 " h18 -E0x200 -Multi Background" INSET, text)
+        SetCue(e, cue)
         PageAdd(p, e)
         return e
     }
@@ -1912,6 +2023,31 @@ OpenSettings(page := "General") {
     AddCycle(sg, "Volume", "NoCallMix", cx, y), y += 34
     Note("Volume", cx, y, 370, 44, "A call = Discord, Teams, Zoom, Skype, TeamSpeak, Mumble or Slack is using your microphone. Off by default. Click a mix name to rename it.")
 
+    ; --- Discord (two quick-join channels for the Discord button in the title bar) ---
+    y := cy
+    Note("Discord", cx, y, 370, 44, "The Discord button in FCO's title bar jumps to these channels. It starts Discord first if it isn't open. Paste a channel link or a server invite.", PARCH, 8)
+    y += 46
+    st.dcName := Map(), st.dcLink := Map()
+    loop 2 {
+        n := A_Index
+        Note("Discord", cx, y, 370, 18, "Quick join " n, GOLD, 9)
+        y += 20
+        st.dcName[n] := LineBox("Discord", cx, y, 120, S["Discord" n "Name"], "Name (Raid voice)")
+        st.dcLink[n] := LineBox("Discord", cx + 126, y, 244, S["Discord" n "Link"], "Paste link: discord.com/channels/… or discord.gg/…")
+        y += 32
+        AddBtn(sg, "Discord", "JOIN NOW", cx, y, 110, ((k, *) => (SaveDiscord(true), DiscordJoin(k))).Bind(n))
+        y += 38
+    }
+    AddBtn(sg, "Discord", "SAVE", cx, y, 110, (*) => SaveDiscord())
+    AddBtn(sg, "Discord", "FIND DISCORD…", cx + 118, y, 150, (*) => FindDiscord())
+    y += 36
+    sg.SetFont("s8 norm cB0A080", TFONT)
+    st.dcPath := sg.AddText("x" cx " y" y " w370 h18 BackgroundTrans", "")
+    PageAdd("Discord", st.dcPath)
+    DiscordPathText()
+    y += 20
+    Note("Discord", cx, y, 370, 58, "Channel link: right-click a channel > Copy Channel Link. Invite: right-click the server > Invite People. A new server asks you to click Join once, and a voice channel still needs Join Voice: Discord's own rules.")
+
     ; --- Claude (advanced: background Claude that starts with FCO) ---
     y := cy
     Note("Claude", cx, y, 370, 86, "Auto-Claude: FCO starts Claude by itself, hidden in the background, every time FCO starts, and stops it when FCO closes. No Claude window to keep open and no ▶ Start Claude. It only uses your Claude plan when you send a message. Needs Claude Code installed and logged in once (SET UP does both).", PARCH, 8)
@@ -1925,23 +2061,25 @@ OpenSettings(page := "General") {
     AddBtn(sg, "Claude", "START NOW", cx + 158, y, 104, (*) => (StartHelper(), SetTimer(HelperStatus, -1500)))
     AddBtn(sg, "Claude", "STOP", cx + 270, y, 100, (*) => (StopHelper(), HelperStatus()))
     y += 42
-    Note("Claude", cx, y, 370, 100, "Already run Claude yourself (a Claude window that listens to FCO)? Leave this off: two Claudes would both answer. In background mode Claude can read, write answers, edit FCO and search the web, but can't run other programs on your PC. Its log is helper.log in the FCO folder.")
+    Note("Claude", cx, y, 370, 100, "Already run Claude yourself (a Claude window that listens to FCO)? Leave this off: two Claudes would both answer. In background mode Claude can read, write answers and search the web. It can't change FCO itself or run other programs on your PC. Its log is helper.log in the FCO folder.")
 
-    ; --- Ask Claude ---
-    y := cy
-    Note("Ask Claude", cx, y, 370, 60, "Want a new feature, a new setting, or something changed in this overlay? Describe it and press SEND. Claude builds it and the overlay restarts with it.", PARCH, 9)
-    y += 66
-    st.askEdit := EditBox("Ask Claude", cx, y, 370, 150, "")
-    y += 160
-    AddBtn(sg, "Ask Claude", "SEND TO CLAUDE", cx, y, 170, (*) => AskFeature())
+    ; --- Developer (only with the developer key): ask Claude to change FCO ---
+    if IsDev() {
+        y := cy
+        Note("Developer", cx, y, 370, 46, "Developer key found on this PC. Describe a change to FCO and press SEND: Claude edits the program and FCO restarts with it.", PARCH, 9)
+        y += 52
+        st.askEdit := EditBox("Developer", cx, y, 370, 150, "")
+        y += 160
+        AddBtn(sg, "Developer", "SEND TO CLAUDE", cx, y, 170, (*) => AskFeature())
+    }
 
     st.sFrame := {W: W, H: H, tH: tH, buttons: buttons, bg: sbg}
     a := WinExist("A")
     st.settingsPrev := (a && a != g.Hwnd) ? a : st.prevWin
     g.GetPos(&px, &py)
     sx2 := px - W - 10 < 0 ? px + st.W + 10 : px - W - 10
-    sg.Show("x" sx2 " y" Max(0, Min(py, A_ScreenHeight - H)) " w" W " h" H)
-    ShowPage(page)
+    ShowPage(page)                                 ; pick the page while still hidden...
+    sg.Show("x" sx2 " y" Max(0, Min(py, A_ScreenHeight - H)) " w" W " h" H)   ; ...then appear, finished
 }
 
 ; Redraws the settings frame art for the visible page (its boxes and buttons differ per page).
@@ -1959,6 +2097,12 @@ DrawSettingsFrame(page) {
 }
 
 ShowPage(page, *) {
+    Frozen(st.settings, ShowPageNow.Bind(page))     ; switch pages without painting the half-done steps
+    if (page = "Claude")
+        HelperStatus()
+}
+
+ShowPageNow(page) {
     for p, ctrls in st.pages
         for c in ctrls
             c.Visible := (p = page)
@@ -1968,8 +2112,6 @@ ShowPage(page, *) {
     }
     st.curPage := page
     DrawSettingsFrame(page)
-    if (page = "Claude")
-        HelperStatus()
 }
 
 AddToggle(sg, page, key, x, y) {
@@ -2059,12 +2201,17 @@ CycleSetting(key, val, dir, *) {
     if (key = "PanelWidth" || key = "HistNormal")         ; picking a size here replaces a dragged size
         st.cw := 0, st.ch := 0, IniWrite(0, F.pos, "pos", "w"), IniWrite(0, F.pos, "pos", "h")
     if (key = "Theme")
-        DrawSettingsFrame(st.curPage)
+        Frozen(st.settings, () => DrawSettingsFrame(st.curPage))
     if (key = "ShowKey")
         ApplyShowKey()
     if (key = "ProfileNames")
         RenameForNaming()
-    ApplyLook()
+    ; Only redo what this setting changes. (Rebuilding the whole panel on every click made it blink.)
+    if (key = "Opacity") {
+        st.opFull := Round(Min(S["Opacity"] + 0, 100) * 2.55), st.alpha := st.opFull
+        WinSetTransparent(st.alpha, g)
+    } else if (key = "Theme" || key = "Scale" || key = "FontSize" || key = "UniSize" || key = "PanelWidth" || key = "HistNormal" || key = "HistBig")
+        ApplyLook()
 }
 
 ; ---------------- themes, colors, fonts ----------------
@@ -2779,6 +2926,163 @@ OpenUrl(url) {
         Run url
 }
 
+; ============================================================================================
+;  Discord quick join: the Discord button opens one of 2 saved channels (Settings > Discord).
+;  Discord is started first if it isn't running. FCO only opens links: joining a new server and
+;  joining voice are still the player's own clicks inside Discord (Discord requires that).
+; ============================================================================================
+DiscordFind() {                                    ; Discord's launcher: settings > installer's note > usual places
+    p := S["DiscordPath"]
+    if (p != "" && FileExist(p))
+        return p
+    try {
+        js := FileRead(DIR "\install.json", "UTF-8")
+        if (RegExMatch(js, '"discord"\s*:\s*"([^"]+)"', &m) && FileExist(q := StrReplace(m[1], "\\", "\")))
+            return q
+    }
+    for n in ["Discord", "DiscordPTB", "DiscordCanary"]
+        for f in ["Update.exe", "Discord.exe"]
+            if FileExist(q := EnvGet("LOCALAPPDATA") "\" n "\" f)
+                return q
+    return ""
+}
+
+DiscordFlavor(p) => InStr(p, "DiscordCanary") ? "DiscordCanary" : InStr(p, "DiscordPTB") ? "DiscordPTB" : "Discord"
+
+DiscordIcon() {
+    p := DiscordFind()
+    if (p != "" && FileExist(ico := RegExReplace(p, "[^\\]+$") "app.ico"))
+        return ico
+    return ""
+}
+
+DiscordName(n) => S["Discord" n "Name"] != "" ? S["Discord" n "Name"] : "Quick join " n
+
+; A pasted link -> the link that opens inside the Discord app ("" = not a Discord link).
+DiscordUrl(link, proto) {
+    link := Trim(link)
+    if RegExMatch(link, "i)^discord(ptb|canary)?://")
+        return link
+    if RegExMatch(link, "i)discord(?:app)?\.com/channels/(@me|\d+)/(\d+)(?:/(\d+))?", &m)
+        return proto "-/channels/" m[1] "/" m[2] (m[3] != "" ? "/" m[3] : "")
+    if RegExMatch(link, "i)(?:discord\.gg|discord(?:app)?\.com/invite)/([\w-]+)", &m)
+        return proto "-/invite/" m[1]
+    return ""
+}
+
+DiscordMenu() {
+    if (S["Discord1Link"] = "" && S["Discord2Link"] = "")
+        return OpenSettings("Discord")
+    m := Menu()
+    loop 2 {
+        n := A_Index
+        m.Add(S["Discord" n "Link"] = "" ? "Quick join " n ":  not set up" : "Join  " StrReplace(DiscordName(n), "&", "&&"), ((k, *) => DiscordJoin(k)).Bind(n))
+    }
+    m.Add()
+    m.Add("Set up quick join…", (*) => OpenSettings("Discord"))
+    st.menuOpen := true
+    m.Show()
+    st.menuOpen := false
+}
+
+DiscordJoin(n) {
+    link := S["Discord" n "Link"]
+    if (link = "")
+        return OpenSettings("Discord")
+    exe := DiscordFind()
+    fl := DiscordFlavor(exe)
+    url := DiscordUrl(link, StrLower(fl) "://")
+    if (url = "")
+        return Tip("Quick join " n " isn't a Discord link. Fix it in Settings > Discord.")
+    if ProcessExist(fl ".exe") {                   ; already running (even in the tray): it opens the channel itself
+        DiscordOpen(url)
+        return Tip("Opening " DiscordName(n) " in Discord…")
+    }
+    if (exe = "" && !DiscordProtocol(fl))
+        return Tip("Discord isn't installed, or FCO can't find it. Settings > Discord > FIND DISCORD.")
+    DiscordStart(exe, fl)
+    Tip("Starting Discord, then opening " DiscordName(n) "…")
+    st.dcWait := {url: url, fl: fl, t: A_TickCount, ready: 0}
+    SetTimer DiscordWaitTick, 400
+}
+
+DiscordProtocol(fl) {
+    try return RegRead("HKCU\Software\Classes\" StrLower(fl) "\shell\open\command") != ""
+    try return RegRead("HKLM\Software\Classes\" StrLower(fl) "\shell\open\command") != ""
+    return false
+}
+
+; Started through Windows' link handler so Discord never inherits FCO's administrator rights.
+DiscordStart(exe, fl) {
+    if DiscordProtocol(fl)
+        return DiscordOpen(StrLower(fl) "://")
+    if A_IsAdmin
+        Run 'explorer.exe "' exe '"'
+    else if InStr(exe, "Update.exe")
+        Run '"' exe '" --processStart ' fl '.exe'
+    else
+        Run '"' exe '"'
+}
+
+DiscordOpen(url) {
+    if A_IsAdmin
+        Run 'explorer.exe "' url '"'
+    else
+        Run url
+}
+
+DiscordWaitTick() {                                ; Discord is starting: open the channel once its main window is up
+    w := st.dcWait
+    if !w
+        return SetTimer(DiscordWaitTick, 0)
+    up := false
+    for h in WinGetList("ahk_exe " w.fl ".exe")
+        try {
+            WinGetPos , , &ww, &wh, h
+            if (ww >= 600 && wh >= 400 && !InStr(WinGetTitle(h), "Updat"))
+                up := true
+        }
+    if (up && !w.ready)
+        w.ready := A_TickCount
+    if ((w.ready && A_TickCount - w.ready > 2500) || A_TickCount - w.t > 45000) {
+        SetTimer DiscordWaitTick, 0
+        st.dcWait := 0
+        DiscordOpen(w.url)
+    }
+}
+
+SaveDiscord(quiet := false) {
+    bad := ""
+    loop 2 {
+        n := A_Index
+        lk := Trim(st.dcLink[n].Value), nm := Trim(RegExReplace(st.dcName[n].Value, "[\r\n|]"))
+        if (lk != "" && DiscordUrl(lk, "discord://") = "")
+            bad .= (bad = "" ? "" : ", ") n
+        SetS("Discord" n "Name", nm), SetS("Discord" n "Link", lk)
+    }
+    if (bad != "")
+        return Tip("Quick join " bad ": that isn't a Discord channel or invite link.")
+    if !quiet
+        Tip("Discord quick join saved.")
+}
+
+FindDiscord() {
+    st.settings.Opt("-AlwaysOnTop")
+    f := FileSelect(3, EnvGet("LOCALAPPDATA") "\Discord", "Find Discord (Discord.exe or Update.exe)", "Discord (*.exe)")
+    st.settings.Opt("+AlwaysOnTop")
+    if (f = "")
+        return
+    if RegExMatch(f, "i)^(.*\\Discord(?:PTB|Canary)?)\\app-[^\\]+\\", &m) && FileExist(m[1] "\Update.exe")
+        f := m[1] "\Update.exe"                    ; the versioned app folder changes on every Discord update: use the launcher
+    SetS("DiscordPath", f)
+    DiscordPathText()
+}
+
+DiscordPathText() {
+    p := DiscordFind()
+    try st.dcPath.Value := p = "" ? "Discord: not found. Use FIND DISCORD if it's installed." : "Discord: " RegExReplace(p, "\\[^\\]+$")
+}
+
 PowerMenu() {
     m := Menu()
     m.Add("Exit FCO", (*) => ClosePanel())
@@ -2865,16 +3169,89 @@ CheckUpdate(manual := false) {
         return isManual ? Tip("FCO " FCO_VERSION " is the newest version.") : 0
     if (!isManual && S["SkipVersion"] = new)
         return
-    notes := RegExMatch(body, '"body"\s*:\s*"((?:[^"\\]|\\.)*)"', &bd) ? StrReplace(StrReplace(StrReplace(bd[1], "\r"), "\n", "`n"), '\"', '"') : ""
-    ans := MsgBox("A new version of Forever Claude Overlay is available.`n`n   Installed:  " FCO_VERSION "`n   New:          " new
-        . (notes != "" ? "`n`nWhat's new:`n" SubStr(notes, 1, 600) : "")
-        . "`n`nUpdate now? Your settings, profiles and chat are kept.`n(Yes = update,  No = later,  Cancel = skip this version)"
-        , "FCO update", "YesNoCancel Iconi 0x40000")
-    if (ans = "Cancel")
-        return SetS("SkipVersion", new)
-    if (ans != "Yes")
-        return
-    Run 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "' DIR '\Update.ps1" -Url "' zu[1] '" -Version "' new '"', DIR
+    notes := RegExMatch(body, '"body"\s*:\s*"((?:[^"\\]|\\.)*)"', &bd) ? JsonText(bd[1]) : ""
+    UpdateDialog(new, notes, zu[1])
+}
+
+JsonText(s) {                                      ; a JSON string's text (\n, \", \\, \uXXXX)
+    s := StrReplace(StrReplace(s, "\r"), "\n", "`n")
+    while RegExMatch(s, "\\u([0-9a-fA-F]{4})", &u)
+        s := StrReplace(s, u[0], Chr(Integer("0x" u[1])))
+    return StrReplace(StrReplace(StrReplace(s, '\"', '"'), "\/", "/"), "\\", "\")
+}
+
+NotesText(md) {                                    ; release notes (Markdown) as clean, readable lines
+    out := ""
+    for ln in StrSplit(md, "`n") {
+        ln := RTrim(ln)
+        if (out = "" && RegExMatch(ln, "i)^#*\s*what'?s new\s*:?$"))     ; the window already says WHAT'S NEW
+            continue
+        ln := RegExReplace(ln, "^#+\s*")                       ; headings
+        ln := RegExReplace(ln, "^\s*[-*]\s+", "  •  ")         ; bullets
+        ln := RegExReplace(ln, "\*\*(.+?)\*\*", "$1")          ; bold
+        ln := RegExReplace(ln, "``([^``]+)``", "$1")           ; code
+        ln := RegExReplace(ln, "\[([^\]]+)\]\([^)]+\)", "$1")  ; links
+        out .= ln "`r`n"
+    }
+    return Trim(RegExReplace(out, "(\r\n){3,}", "`r`n`r`n"), "`r`n")
+}
+
+; The "update available" window, in FCO's own style.
+UpdateDialog(new, notes, url) {
+    if st.upd
+        try st.upd.Destroy()
+    W := 470, H := 380, barH := 30
+    ug := Gui("+AlwaysOnTop -Caption +ToolWindow", "FCO update")
+    st.upd := ug
+    ug.BackColor := "0B0806", ug.MarginX := 0, ug.MarginY := 0
+    ubg := ug.AddPicture("x0 y0 w" W " h" H)
+    st.updBg := ubg
+    ug.SetFont("s11 bold c" GOLD, TFONT)
+    ug.AddText("x16 y5 w400 h22 BackgroundTrans 0x200", "Update available")
+    ug.SetFont("s10 bold c" GOLD, "Segoe UI Symbol")
+    ux := ug.AddText("x" W - 30 " y5 w20 h20 BackgroundTrans Center 0x200", "✕")
+    ux.OnEvent("Click", (*) => UpdateClose())
+    ug.SetFont("s13 bold cFFFFFF", TFONT)
+    ug.AddText("x24 y" barH + 16 " w420 h26 BackgroundTrans", "Forever Claude Overlay " new)
+    ug.SetFont("s9 norm c" PARCH, "Segoe UI")
+    ug.AddText("x24 y" barH + 44 " w420 h20 BackgroundTrans", "You have version " FCO_VERSION ".  Your settings, profiles and chat are kept.")
+    ug.SetFont("s8 bold c" GOLD, TFONT)
+    ug.AddText("x24 y" barH + 74 " w420 h16 BackgroundTrans", "WHAT'S NEW")
+    boxY := barH + 94, boxH := H - boxY - 66
+    ug.SetFont("s9 norm c" (S["Universal"] ? S["UniColor"] : PARCH), "Segoe UI")
+    ed := ug.AddEdit("x" 27 " y" boxY + 3 " w" W - 54 " h" boxH - 6 " -E0x200 ReadOnly Multi -WantReturn VScroll Background" INSET
+        , notes != "" ? NotesText(notes) : "Fixes and improvements.")
+    DllCall("uxtheme\SetWindowTheme", "Ptr", ed.Hwnd, "Str", "DarkMode_Explorer", "Ptr", 0)
+    by := H - 48
+    btns := [[W - 24 - 150, by, 150, 30, "UPDATE NOW", (*) => UpdateGo(new, url)]
+        , [W - 24 - 150 - 8 - 90, by, 90, 30, "LATER", (*) => UpdateClose()]
+        , [24, by, 160, 30, "SKIP THIS VERSION", (*) => (SetS("SkipVersion", new), UpdateClose())]]
+    frameBtns := []
+    for b in btns {
+        ug.SetFont("s9 bold c" (A_Index = 1 ? "FFFFFF" : GOLD), TFONT)
+        t := ug.AddText("x" b[1] " y" b[2] " w" b[3] " h" b[4] " BackgroundTrans Center 0x200", b[5])
+        t.OnEvent("Click", b[6])
+        frameBtns.Push([b[1], b[2], b[3], b[4]])
+    }
+    ubg.Value := "HBITMAP:" DrawFrame(W, H, barH, [[24, boxY, W - 48, boxH]], frameBtns, Th())
+    ux2 := (A_ScreenWidth - W) // 2, uy := (A_ScreenHeight - H) // 2
+    ug.Show("x" ux2 " y" uy " w" W " h" H)
+    SendMessage 0xB1, 0, 0, ed                     ; EM_SETSEL: nothing selected
+    DllCall("HideCaret", "Ptr", ed.Hwnd)
+    for w in [ug]
+        DllCall("dwmapi\DwmSetWindowAttribute", "Ptr", w.Hwnd, "UInt", 33, "Int*", 3, "UInt", 4)
+}
+
+UpdateClose() {
+    if st.upd
+        try st.upd.Destroy()
+    st.upd := 0
+}
+
+UpdateGo(new, url) {
+    UpdateClose()
+    ; The updater shows its own progress window (no console text).
+    Run 'powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' DIR '\Update.ps1" -Url "' url '" -Version "' new '" -From "' FCO_VERSION '"', DIR, "Hide"
     SavePos()
     ExitApp
 }
@@ -3085,6 +3462,8 @@ SaveProfileEdits() {
 }
 
 AskFeature() {
+    if !IsDev()
+        return Tip("FCO is restricted software: only its developer can change it.")
     t := Trim(StrReplace(StrReplace(st.askEdit.Value, "`r"), "`n", " "))
     if (t = "")
         return
@@ -3117,6 +3496,11 @@ LeftDown(wParam, lParam, msg, hwnd) {
     root := DllCall("GetAncestor", "Ptr", hwnd, "UInt", 2, "Ptr")
     if (st.settings && root = st.settings.Hwnd) {   ; settings: drag by any empty spot
         if (hwnd = root || hwnd = st.sFrame.bg.Hwnd)
+            PostMessage 0xA1, 2, , , "ahk_id " root
+        return
+    }
+    if (st.upd && root = st.upd.Hwnd) {             ; update window: drag by the frame
+        if (hwnd = root || hwnd = st.updBg.Hwnd)
             PostMessage 0xA1, 2, , , "ahk_id " root
         return
     }

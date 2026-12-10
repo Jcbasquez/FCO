@@ -1,8 +1,25 @@
 FOREVER CLAUDE OVERLAY - CHANGES
-Version numbers: MAJOR.MINOR.PATCH
-  PATCH (1.1.0 -> 1.1.1) = fixes only
-  MINOR (1.1.x -> 1.2.0) = new features
-  MAJOR (1.x.x -> 2.0.0) = big overhaul
+Version numbers: X.Y.Z, each a single digit, counted like an odometer.
+  Every release adds 1 to the last digit; 9 rolls over (1.9.9 -> 2.0.0).
+
+1.9.1  (December 9, 2026)
+  - Discord quick join: a Discord button in the title bar opens one of
+    2 saved channels (Settings > Discord: paste a channel link or a
+    server invite). Starts Discord first if it isn't open. The
+    installer finds Discord for it.
+  - New setup, update and uninstall windows in FCO's style: a step by
+    step installer (location, WoW versions, options, progress, done),
+    an update window with a progress bar, and a matching uninstaller.
+    No more text windows.
+  - New update prompt in FCO's style with readable release notes.
+  - Settings no longer flash: windows are built before they appear,
+    and changing a setting only redraws what it changes (no more
+    blinking panel or vanishing text, e.g. opacity, library size).
+  - Scroll Lock off now also closes open FCO menus and hides the
+    settings window (they come back with the panel).
+  - FCO is now restricted software (LICENSE.txt). Changing FCO through
+    FCO needs the developer key: the Ask Claude page is gone, and
+    Claude can't edit FCO's program files without the key.
 
 1.9.0  (December 9, 2026)
   - Power button (title bar): Exit FCO, Exit WoW Forever (a normal

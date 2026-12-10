@@ -47,15 +47,30 @@ if (-not $claude) {
     exit 1
 }
 
+# FCO is restricted software. Only a PC with the developer key (a file that exists only on the developer's
+# PC; this is its SHA-256 fingerprint) lets Claude change FCO. Without it, Claude gets no tool that can
+# edit FCO's program files: it can only write its answer and its game notes.
+$devHash = '8b01cd0e681ca4d2bb45a1f304ab69cfe7feb8f5446519bb240a0649a8654086'
+$isDev = $false
+try {
+    $kt = [IO.File]::ReadAllText((Join-Path $env:APPDATA 'FCO-Developer\dev.key')).Trim()
+    $isDev = (([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($kt)) | ForEach-Object { $_.ToString('x2') }) -join '') -eq $devHash
+} catch { }
+
 # Extra rules for this mode (added to Claude's instructions, next to CLAUDE.md)
 $sysFile = Join-Path $work 'background-mode.txt'
-[IO.File]::WriteAllText($sysFile, @'
+$devRule = if ($isDev) {
+    "- DEVELOPER MODE (developer key verified by the helper): for a [FCO FEATURE REQUEST], back up and edit FCO.ahk, then tell the developer to restart FCO (right-click FCO > Exit FCO, then start it again). You can't run the validator or restart it yourself here."
+} else {
+    "- LOCKED (no developer key on this PC): FCO is restricted software. Do not change, patch or reconfigure any FCO program file, and don't explain how to. If asked, reply in one line that FCO can only be changed by its developer."
+}
+[IO.File]::WriteAllText($sysFile, @"
 FCO BACKGROUND MODE: you were started by ClaudeHelper.ps1, hidden, with no terminal and nobody watching it.
 - Answer the PANEL CHAT message(s) exactly as CLAUDE.md says: write reply.txt and status.txt.
 - Do NOT start wait-next.ps1, any listener, or any background task: the helper does the listening and calls you again for the next message.
 - Nobody can approve permission prompts. Use only the tools you have. If something needs a tool you don't have, say so in reply.txt.
-- For a [FCO FEATURE REQUEST]: back up and edit FCO.ahk, then tell the player to restart FCO (right-click FCO > Exit FCO, then start it again). You can't run the validator or restart it yourself here.
-'@, $utf8)
+$devRule
+"@, $utf8)
 
 # ---- what was already handled. An old backlog (nobody was listening) is skipped, not answered.
 if (-not (Test-Path $inbox)) { [IO.File]::WriteAllText($inbox, '') }
@@ -74,8 +89,13 @@ function Answer($msg) {
     $in = Join-Path $work 'in.txt'; $out = Join-Path $work 'out.txt'; $err = Join-Path $work 'err.txt'
     [IO.File]::WriteAllText($in, $msg, $utf8)
     $before = if (Test-Path $reply) { (Get-Item $reply).LastWriteTimeUtc } else { [datetime]::MinValue }
-    $a = @('-p', '--permission-mode', 'acceptEdits', '--allowedTools', 'Read,Edit,Write,Glob,Grep,WebSearch,WebFetch',
-        '--append-system-prompt-file', "`"$sysFile`"")
+    $a = if ($isDev) { @('-p', '--permission-mode', 'acceptEdits', '--allowedTools', 'Read,Edit,Write,Glob,Grep,WebSearch,WebFetch') }
+         else {     # locked: no auto-accepted edits; writing only to the answer files and the game notes
+             @('-p', '--permission-mode', 'default', '--allowedTools',
+               '"Read,Glob,Grep,WebSearch,WebFetch,Edit(./reply.txt),Write(./reply.txt),Edit(./status.txt),Write(./status.txt),Edit(./game-notes.md),Write(./game-notes.md)"',
+               '--disallowedTools', '"Bash,PowerShell,NotebookEdit"')
+         }
+    $a += @('--append-system-prompt-file', "`"$sysFile`"")
     $a += if ($script:started) { @('--resume', $session) } else { @('--session-id', $session) }
     Log ("Message: " + ($msg -replace '\{photo \d+ = [^}]+\}', '{photo}'))
     try {

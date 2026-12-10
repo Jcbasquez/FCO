@@ -1,0 +1,21 @@
+Forever Claude Overlay (FCO)
+Copyright (c) 2026 JB. All rights reserved.
+
+FCO is proprietary, closed software. It is NOT open source.
+
+You may:
+  - download, install and use FCO on your own computer, for free;
+  - uninstall it at any time.
+
+You may NOT, without written permission from JB:
+  - modify, patch, edit or reconfigure FCO's program files (FCO.ahk, the PowerShell
+    scripts, CLAUDE.md, the WoW addon or any other file FCO installs);
+  - remove, bypass or disable FCO's developer-key protection;
+  - copy FCO's code into other software, or distribute modified copies;
+  - redistribute FCO under another name, or sell it.
+
+Viewing the source code on GitHub does not grant any right to change or reuse it.
+
+FCO is provided "as is", without warranty of any kind. JB is not liable for any damage
+or loss from using it. World of Warcraft is a trademark of Blizzard Entertainment;
+Claude is a product of Anthropic. FCO is not affiliated with or endorsed by either.
