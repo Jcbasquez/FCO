@@ -1,6 +1,6 @@
 ====================================================================
   FOREVER CLAUDE OVERLAY (FCO)
-  Version 2.0.1   |   Created by JB on December 8, 2026
+  Version 2.0.2   |   Created by JB on December 8, 2026
   Proprietary software. All rights reserved (see LICENSE.txt).
 ====================================================================
 

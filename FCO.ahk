@@ -21,7 +21,7 @@ if A_IsAdmin                                       ; let a normal (non-admin) st
     DllCall("ChangeWindowMessageFilterEx", "Ptr", A_ScriptHwnd, "UInt", 0x8123, "UInt", 1, "Ptr", 0)
 ; VERSION: X.Y.Z, each a single digit, counted like an odometer: every release adds 1 to Z; 9 rolls over (1.9.9 -> 2.0.0).
 ; This line is the only place the version lives (the installer and updater read it from here).
-FCO_VERSION := "2.0.1"
+FCO_VERSION := "2.0.2"
 FCO_REPO := "jcbasquez/FCO"                     ; GitHub repo that hosts the releases
 ; ============================================================================================
 ;  Forever Claude Overlay (FCO)  -  a Blizzard-style chat panel for talking to Claude in WoW.
@@ -173,7 +173,8 @@ st := {collapsed: false, big: IniRead(F.pos, "pos", "big", 0) + 0
     , capturing: false, menuOpen: false, popup: false, lastReply: "", unread: false, stamps: Map()
     , prevWin: 0, connT: "", histText: "", W: 410, H: 300, settings: 0, typeAt: 0, limitUntil: "", limitBack: false, limG: 0, marks: [], markStep: 0, focusNext: false, watchNext: false, frozen: false, upd: 0, dcWait: 0, tucked: []
     , photoNum: 0, photos: [], lib: 0, libBg: 0, detectMode: "", libIdx: 1, libW: 0, libH: 0, libPic: 0, libBadge: 0, libCount: 0
-    , botForce: false, helperStop: false, livePos: 0, botPendingQ: "", botLastQ: ""}
+    , botForce: false, helperStop: false, livePos: 0, botPendingQ: "", botLastQ: ""
+    , pal: 0, recall: 0, escText: "", tipAt: 0, tipOn: false}
 
 ; ---------------- the panel ----------------
 g := Gui("+AlwaysOnTop -Caption +ToolWindow +E0x08000000 +OwnDialogs", "Forever Claude Overlay")
@@ -194,6 +195,8 @@ OnMessage(0x200, HoverTip)                         ; WM_MOUSEMOVE: show the hint
 HoverTip(*) {
     static last := 0
     MouseGetPos ,,, &h, 2
+    if st.pal
+        PalHover(h)
     if (h = last)
         return
     if TIPCTL.Has(last)
@@ -201,15 +204,32 @@ HoverTip(*) {
     last := h
     if (h && TIPS.Has(h)) {
         HoverStyle(h, true)
-        ToolTip TIPS[h],,, 2
+        if (A_TickCount - st.tipAt < 700)          ; already reading hints: the next one comes at once
+            ShowHint()
+        else
+            HideHint(), SetTimer(ShowHint, -450)   ; just passing by shouldn't pop up text
         SetTimer HoverCheck, 150
     } else
-        ToolTip ,,, 2
+        HideHint()
+}
+ShowHint() {
+    MouseGetPos ,,, &h, 2
+    if !(h && TIPS.Has(h) && TIPS[h] != "")
+        return HideHint()
+    tw := ToolTip(TIPS[h],,, 2), st.tipOn := true, st.tipAt := A_TickCount
+    DllCall("uxtheme\SetWindowTheme", "Ptr", tw, "Str", "DarkMode_Explorer", "Ptr", 0)
+}
+HideHint() {
+    SetTimer ShowHint, 0
+    if st.tipOn
+        ToolTip(,,, 2), st.tipOn := false
 }
 HoverCheck() {
     MouseGetPos ,,, &h, 2
+    if st.tipOn
+        st.tipAt := A_TickCount
     if !(h && TIPS.Has(h)) {
-        ToolTip ,,, 2
+        HideHint()
         SetTimer HoverCheck, 0
         HoverTip()
     }
@@ -244,9 +264,9 @@ bSend := g.AddText("BackgroundTrans Center 0x200", Chr(0xE724))
 bCap := g.AddText("BackgroundTrans Center 0x200", Chr(0xE722))
 bFocus := g.AddText("BackgroundTrans Center 0x200", Chr(0xE7E6))
 bLib := g.AddText("BackgroundTrans Center 0x200", Chr(0xE8B9))
-bSnap := g.AddText("BackgroundTrans Center 0x200", Chr(0xE722) " " Chr(0xE724))
+bSnap := g.AddText("BackgroundTrans Center 0x200", Chr(0xE8BD))
 bWatch := g.AddText("BackgroundTrans Center 0x200", Chr(0xE714))   ; video highlighter
-bQuick := g.AddText("BackgroundTrans Center 0x200", Chr(0xE945) " " Chr(0xE70D))
+bQuick := g.AddText("BackgroundTrans Center 0x200", Chr(0xE945))
 bShow := g.AddText("BackgroundTrans Center 0x200", Chr(0xE707))
 bClearI := g.AddText("BackgroundTrans Right 0x200", Chr(0xE74D))   ; Clear chat: under the chat box, right side
 bClear := g.AddText("BackgroundTrans 0x200", "Clear chat")
@@ -269,11 +289,20 @@ Hint(bHide, "Hide (Scroll Lock off)"), Hint(bPower, "Power: exit FCO, exit WoW, 
 Hint(bAdmin, "FCO is not running as administrator. Click to fix (needed for Restart / Shut down)")
 Hint(bDiscord, "Discord quick join: your 2 saved channels (set them in Settings > Discord)")
 bDiscord.OnEvent("Click", (*) => DiscordMenu())
-Hint(bSend, "Send to Claude (Enter)"), Hint(bCap, "Capture: take a photo for the library")
+Hint(bSend, "Send (Enter)"), Hint(bCap, "Capture: take a photo for the library")
 Hint(bFocus, "Highlighter: drag a box on your screen, Claude focuses there in your next message")
 Hint(bLib, "Photo library: your last 5 photos"), Hint(bSnap, "Snap + ask: take a photo and send it with your message")
 Hint(bShow, "Show me: instantly marks on your screen what Claude just talked about (click again to hide)")
 Hint(bWatch, "Watch: type your question first, then click here and drag a box. FCO watches it for 8 seconds and sends both to Claude"), Hint(bQuick, "Quick actions: questions, guide links, volume mixes")
+HOVGRP := Map(), TILES := Map()                    ; a tool's icon and its name light up as one button
+for i, c in ROW {
+    Hint(ROWLBL[i], TIPS[c.Hwnd])
+    HOVGRP[c.Hwnd] := HOVGRP[ROWLBL[i].Hwnd] := [c, ROWLBL[i]]
+    TILES[c.Hwnd] := TILES[ROWLBL[i].Hwnd] := "row"
+}
+for c in [bAdmin, bDiscord, bProf, bSet, bMore, bHide]
+    if (c.Type = "Text")
+        TILES[c.Hwnd] := "bar"
 for c in [bClearI, bClear]
     Hint(c, "Clear the chat instantly (no Claude needed). Click Undo right after to bring it back."), c.OnEvent("Click", (*) => ClearChatBtn())
 bProf.OnEvent("Click", (*) => ProfileMenu())
@@ -283,7 +312,8 @@ bHide.OnEvent("Click", (*) => HidePanel())
 bPower.OnEvent("Click", (*) => PowerMenu())
 bAdmin.OnEvent("Click", (*) => AdminFix())
 gem.OnEvent("Click", (*) => st.collapsed ? ToggleFold() : 0)
-bSend.OnEvent("Click", (*) => SendChat())
+bSend.OnEvent("Click", (*) => st.waiting && Trim(inp.Value) = "" ? CancelWait() : SendChat())
+inp.OnEvent("Change", (*) => SendLook())
 bCap.OnEvent("Click", (*) => Capture())
 bFocus.OnEvent("Click", (*) => Highlighter())
 bLib.OnEvent("Click", (*) => ToggleLibrary())
@@ -291,10 +321,10 @@ bSnap.OnEvent("Click", (*) => SendChat(true))
 bWatch.OnEvent("Click", (*) => WatchClick())
 bQuick.OnEvent("Click", (*) => QuickMenu())
 bShow.OnEvent("Click", (*) => ShowMe())
-for c in [bHelp, bProf, bSet, bLock, bPower, bHide, bAdmin, bDiscord, bSend, bCap, bFocus, bWatch, bShow, bLib, bSnap, bQuick]
+for c in [bHelp, bProf, bSet, bLock, bPower, bHide, bAdmin, bDiscord, bSend, bCap, bFocus, bWatch, bShow, bLib, bSnap, bQuick, ROWLBL*]
     c.OnEvent("DoubleClick", (*) => 0)             ; a fast second click isn't lost as a double-click
 DllCall("uxtheme\SetWindowTheme", "Ptr", hist.Hwnd, "Str", "DarkMode_Explorer", "Ptr", 0)   ; dark scrollbar
-SetCue(inp, "Ask anything…")
+SetCue(inp, "Ask anything, or press Ctrl+K")
 
 ApplyLook()
 x := IniRead(F.pos, "pos", "x", A_ScreenWidth - st.W - 20)
@@ -443,7 +473,21 @@ if (S["LastVersion"] != FCO_VERSION) {             ; just installed or updated
 #HotIf st.typing && WinActive("ahk_id " g.Hwnd)
 Enter::SendChat()
 NumpadEnter::SendChat()
-Esc::StopTyping()
+Esc::(KeepDraft(), StopTyping())
+Up::RecallMsg(-1)
+Down::RecallMsg(1)
+^k::OpenPalette()
+#HotIf st.pal && WinActive("ahk_id " st.pal.gui.Hwnd)
+Up::PalMove(-1)
+Down::PalMove(1)
+Tab::PalMove(1)
++Tab::PalMove(-1)
+PgUp::PalMove(-PAL_ROWS)
+PgDn::PalMove(PAL_ROWS)
+Enter::PalRun()
+NumpadEnter::PalRun()
+Esc::PalClose()
+^k::PalClose()
 #HotIf st.settings && WinActive("ahk_id " st.settings.Hwnd) && !SettingsTyping()
 Esc::CloseSettings()
 #HotIf st.upd && WinActive("ahk_id " st.upd.Hwnd)
@@ -458,6 +502,7 @@ Rounded(w) {
 
 MoreMenu() {
     m := Menu()
+    m.Add("Search everything…`tCtrl+K", (*) => SetTimer(OpenPalette, -50))
     m.Add("How FCO works", (*) => ShowGuide())
     m.Add(st.HasOwnProp("undoHist") && st.undoHist != "" ? "Undo clear chat" : "Clear chat", (*) => ClearChatBtn())
     m.Add("Copy Claude's last answer", (*) => CopyReply())
@@ -507,9 +552,13 @@ Follow() {
                 w.Hide(), st.tucked.Push(w)
         if st.lib
             CloseLibrary()
+        if st.pal
+            PalClose(false)
         if st.typing
             StopTyping()
     }
+    if (st.pal && A_TickCount - st.pal.at > 600 && !WinActive("ahk_id " st.pal.gui.Hwnd))    ; clicked somewhere else
+        PalClose(false)
     if st.typing && A_TickCount - st.typeAt > 1000 && !WinActive("ahk_id " g.Hwnd) {   ; clicked away: stop typing, keep the text
         st.typing := false
         g.Opt("+E0x08000000")
@@ -552,6 +601,248 @@ StartTyping() {
     inp.Focus()
 }
 
+; Up / Down in the message box: your earlier messages, newest first. Esc drops a half-typed message, Up brings it back.
+RecallMsg(dir) {
+    if !st.recall {
+        list := [], pos := 1
+        while (pos := RegExMatch(st.histText, "m)^» (?:\[\d\d:\d\d\] )?You: (.+)$", &m, pos)) {
+            pos += m.Len, q := Trim(m[1], " `r")
+            if (!list.Length || list[list.Length] != q)
+                list.Push(q)
+        }
+        if (st.escText != "" && st.escText != inp.Value)
+            list.Push(st.escText)
+        st.recall := {list: list, at: list.Length + 1, draft: inp.Value}
+    }
+    rc := st.recall, to := Max(1, Min(rc.list.Length + 1, rc.at + dir))
+    if (to = rc.at)
+        return
+    if (rc.at > rc.list.Length)
+        rc.draft := inp.Value
+    rc.at := to
+    inp.Value := to > rc.list.Length ? rc.draft : rc.list[to]
+    CaretEnd()
+}
+KeepDraft() {
+    if (Trim(inp.Value) != "")
+        st.escText := inp.Value
+    st.recall := 0
+}
+CaretEnd() => SendMessage(0xB1, StrLen(inp.Value), StrLen(inp.Value), inp)
+
+; ============================================================================================
+;  Command search (Ctrl+K): everything FCO can do in one box. Type a few letters, Enter.
+; ============================================================================================
+PAL_ROWS := 8
+; Single settings the search finds, by the page they're on.
+SETTING_AT := Map("General", "ShowKey FollowScrollLock OnlyOverWoW TypeOnOpen HideAfterSend PopOnReply LockPos FadeIdle CheckUpdates CapsKeys RunAsAdmin"
+    , "Look", "Scale PanelWidth HistNormal LibSize Opacity", "Text", "Universal UniSize"
+    , "Marks", "MarkOpacity MarkGlow MarkGlowSize MarkFont MarkThick MarkTime MarkEnd"
+    , "Capture", "CaptureArea HideOnCapture AutoAttach SpotShots SmartShots", "Chat", "Timestamps NoBrackets KeepLines"
+    , "Profile", "ProfileNames", "Claude", "AutoClaude LiveClaude LocalBot LiveModel LiveEffort"
+    , "Game data", "GameData", "Volume", "AutoCallSwitch CallMix NoCallMix")
+PalItems() {
+    out := []
+    Put(icon, name, tag, fn, more := "") => out.Push({icon: icon, name: name, tag: tag, fn: fn, key: " " StrLower(RegExReplace(name " " more, "[^\w]+", " "))})
+    hk := S["CapsKeys"]
+    if st.waiting
+        Put(0xE71A, "Stop Claude's answer", "", (*) => CancelWait(), "cancel")
+    if !ClaudeAlive()
+        Put(0xE768, "Start Claude", "", (*) => StartClaude(), "connect live")
+    Put(0xE722, "Take a photo", hk ? "Home+C" : "", (*) => Capture(), "capture screenshot picture")
+    Put(0xE7E6, "Highlight something on screen", "", (*) => Highlighter(), "box area focus")
+    Put(0xE707, "Show me what Claude means", "", (*) => ShowMe(), "mark point spot")
+    Put(0xE8B9, "Photo library", "", (*) => ToggleLibrary(), "pictures screenshots")
+    Put(0xE8C8, "Copy Claude's last answer", "", (*) => CopyReply(), "macro clipboard")
+    Put(0xE74D, st.HasOwnProp("undoHist") && st.undoHist != "" ? "Undo clear chat" : "Clear chat", "", (*) => ClearChatBtn(), "delete empty history")
+    Put(0xE77B, "Update my character from WoW", "", (*) => StartDetect("update"), "detect profile gear addon")
+    Put(0xE7C4, "Change how the panel resizes", hk ? "Home+M" : "", (*) => CycleSizeMode(), "size lock unlock bigger smaller")
+    Put(0xE70E, "Fold to the title bar", hk ? "Home+H" : "", (*) => ToggleFold(), "minimize collapse")
+    Put(0xE711, "Hide FCO", S["ShowKey"], (*) => HidePanel(), "close")
+    Put(0xE81D, "Reset the panel's position", "", (*) => ResetPos(), "move lost corner")
+    Put(0xE75C, "Clear screen marks", "", (*) => ClearMarks(), "remove box")
+    Put(0xE895, "Check for updates", "v" FCO_VERSION, (*) => CheckUpdate(true), "version new")
+    Put(0xE7E8, "Exit or power…", "", (*) => PowerMenu(), "quit restart shut down wow")
+    for q in LoadQuick()
+        Put(0xE8BD, RegExReplace(q, "i)^\[shot\]\s*"), InStr(q, "[shot]") = 1 ? "Ask with photo" : "Ask", QuickPick.Bind(q), "question")
+    macs := BotMacList(), seen := Map()
+    loop macs.Length {                             ; newest first; the same question twice = only its newest macro
+        q := macs[macs.Length + 1 - A_Index]
+        if seen.Has(q.q)
+            continue
+        seen[q.q] := 1
+        Put(0xE943, q.q, "Copy macro", ((m, *) => (A_Clipboard := m, Tip("Macro copied. Paste with Ctrl+V."))).Bind(q.m), "macro")
+    }
+    for q in ListProfiles()
+        if (q != S["Profile"])
+            Put(0xE77B, "Switch to " q, "Profile", SwitchProfile.Bind(q), "character profile")
+    for q in GuideLinks()
+        Put(0xE71B, q.label, "Guide", ((x, *) => OpenGuide(x)).Bind(q.url), "guide link web")
+    loop 5
+        if (q := LoadMix(A_Index))
+            Put(0xE767, "Volume: " q.name, "V" A_Index, ((x, *) => ApplyMix(x)).Bind(A_Index), "mix sound")
+    loop 2
+        if (S["Discord" A_Index "Link"] != "")
+            Put(0xE902, "Join " DiscordName(A_Index), "Discord", ((x, *) => DiscordJoin(x)).Bind(A_Index), "voice channel")
+    for q in CHOICES["Theme"]
+        if (q != S["Theme"])
+            Put(0xE790, "Theme: " q, "Theme", PickTheme.Bind(q), "color look")
+    for q in SETTING_PAGES
+        Put(q[3], q[2], "Settings", OpenSettings.Bind(q[1]), "settings options " q[5])
+    for pg, keys in SETTING_AT
+        for k in StrSplit(keys, " ")
+            Put(0xE713, (pg = "Marks" ? "Marks: " : "") LABELS[k], pg = "Look" ? "Appearance" : pg, OpenSettings.Bind(pg), "settings " k)
+    for q in GUIDE_PAGES
+        Put(q[3], q[2], "Guide", OpenSettings.Bind(q[1]), "help how " q[5])
+    return out
+}
+; Every typed word must be in the item. Best: the name starts with it, then a word starts with it, then anywhere.
+; What you use often comes first.
+PalFilter(all, q) {
+    q := StrLower(Trim(RegExReplace(q, "[^\w]+", " "))), words := StrSplit(q, " "), hits := []
+    for it in all {
+        sc := 0, nm := " " StrLower(RegExReplace(it.name, "[^\w]+", " "))
+        if (q != "")
+            for w in words {
+                if !(at := InStr(it.key, w)) {
+                    sc := -1
+                    break
+                }
+                sc += InStr(nm, " " w) = 1 ? 40 : InStr(nm, " " w) ? 25 : InStr(it.key, " " w) ? 14 : InStr(nm, w) ? 8 : 2
+            }
+        if (sc >= 0)
+            hits.Push({it: it, sc: sc * 1000 + Min(PalUses(it.name), 30) * 200 - A_Index})
+    }
+    loop hits.Length - 1 {                         ; small list: a simple insertion sort, best first
+        x := hits[j := A_Index + 1]
+        while (j > 1 && hits[j - 1].sc < x.sc)
+            hits[j] := hits[j - 1], j--
+        hits[j] := x
+    }
+    out := []
+    for x in hits
+        out.Push(x.it)
+    return out
+}
+PalUses(name, add := 0) {
+    static uses := 0
+    if !uses {
+        uses := Map(), uses.CaseSense := false
+        try loop parse IniRead(F.pos, "used"), "`n", "`r"
+            if RegExMatch(A_LoopField, "^(.+)=(\d+)$", &m)
+                uses[m[1]] := m[2] + 0
+    }
+    k := Trim(RegExReplace(name, "[^\w ]+", " "))
+    if add
+        uses[k] := uses.Get(k, 0) + add, IniWrite(uses[k], F.pos, "used", k)
+    return uses.Get(k, 0)
+}
+OpenPalette(*) {
+    if st.pal
+        return
+    HideHint()
+    a := WinExist("A")
+    if (a && a != g.Hwnd && !(st.lib && a = st.lib.Hwnd) && !(st.settings && a = st.settings.Hwnd))
+        st.prevWin := a
+    sc := ScaleF(), Z(n) => Round(n * sc)
+    W := Max(Z(420), Min(st.W, Z(520))), top := Z(46), rh := Z(32), H := top + Z(6) + PAL_ROWS * rh + Z(32)
+    pg := Gui("+AlwaysOnTop -Caption +ToolWindow +Owner" g.Hwnd, "FCO command search")
+    pg.BackColor := Hex6(Th().bg2), pg.MarginX := 0, pg.MarginY := 0
+    p := {gui: pg, at: A_TickCount, all: PalItems(), hits: [], sel: 1, off: 0, rows: [], W: W, H: H, top: top, rh: rh, of: Map()}
+    p.bg := pg.AddPicture("x0 y0 w" W " h" H)
+    pg.SetFont("s" Round(11 * sc) " norm q4 c" GOLD, ICONF)
+    pg.AddText("x" Z(16) " y" Z(9) " w" Z(22) " h" Z(30) " BackgroundTrans 0x200", Chr(0xE721))
+    pg.SetFont("s" Round(11 * sc) " norm q2 c" UBright(), "Segoe UI")
+    fh := Round(11 * sc * A_ScreenDPI / 72 * 1.36)
+    p.inp := pg.AddEdit("x" Z(46) " y" Z(9) + (Z(30) - fh) // 2 " w" W - Z(62) " h" fh " -E0x200 -Multi Background" UFieldCol())
+    SendMessage 0x1501, true, StrPtr("Type a command, a setting or a question"), p.inp
+    p.inp.OnEvent("Change", (*) => PalFill())
+    loop PAL_ROWS {
+        y := top + Z(6) + (A_Index - 1) * rh
+        pg.SetFont("s" Round(10 * sc) " norm q4 c" SoftCol(), ICONF)
+        ic := pg.AddText("x" Z(20) " y" y " w" Z(22) " h" rh " BackgroundTrans 0x200")
+        pg.SetFont("s" Round(10 * sc) " norm q2 c" UBright(), "Segoe UI")
+        nm := pg.AddText("x" Z(48) " y" y " w" W - Z(48) - Z(116) " h" rh " BackgroundTrans 0x4200 0x80")
+        pg.SetFont("s" Round(8 * sc) " norm c" UDim(), "Segoe UI")
+        tg := pg.AddText("x" W - Z(112) " y" y " w" Z(92) " h" rh " BackgroundTrans Right 0x200 0x80")
+        for c in [ic, nm, tg]
+            p.of[c.Hwnd] := A_Index, c.OnEvent("Click", ((i, *) => PalRun(i)).Bind(A_Index)), c.OnEvent("DoubleClick", (*) => 0)
+        p.rows.Push([ic, nm, tg])
+    }
+    pg.SetFont("q4")
+    pg.AddText("x" Z(20) " y" H - Z(25) " w" W - Z(40) " h" Z(18) " BackgroundTrans 0x200", "↑ ↓  choose      Enter  run      Esc  back")
+    MouseGetPos &mx, &my
+    p.mx := mx, p.my := my, st.pal := p
+    PalFill()
+    g.GetPos(&gx, &gy)
+    Rounded(pg)
+    pg.Show("x" Max(0, Min(gx + (st.W - W) // 2, A_ScreenWidth - W)) " y" Max(0, Min(gy + Z(40), A_ScreenHeight - H)) " w" W " h" H)
+    p.inp.Focus()
+}
+PalFill() {
+    p := st.pal, q := Trim(p.inp.Value)
+    p.hits := PalFilter(p.all, q), p.sel := 1, p.off := 0
+    if (q != "") {                                 ; whatever was typed can also just be asked
+        ask := {icon: 0xE724, name: "Ask: " q, tag: "Send", fn: (*) => (inp.Value := q, SendChat()), key: ""}
+        if (p.hits.Length && !(SubStr(q, -1) = "?" || StrSplit(q, " ").Length > 4))
+            p.hits.Push(ask)
+        else
+            p.hits.InsertAt(1, ask)
+    }
+    Frozen(p.gui, PalDraw)
+}
+PalDraw() {
+    p := st.pal
+    for i, r in p.rows {
+        it := i + p.off <= p.hits.Length ? p.hits[i + p.off] : 0
+        for k, v in it ? [Chr(it.icon), it.name, it.tag] : ["", "", ""]
+            if (r[k].Value != v)
+                r[k].Value := v
+    }
+    y := p.top + Round(6 * ScaleF()) + (p.sel - p.off - 1) * p.rh, m := Round(8 * ScaleF())
+    p.bg.Value := "HBITMAP:" DrawFrame(p.W, p.H, 0, [[m, m, p.W - 2 * m, p.top - m - 2, "field"]], [[m, y, p.W - 2 * m, p.rh, "navon"]], Th())
+    p.bg.Move(0, 0, p.W, p.H)
+    DllCall("RedrawWindow", "Ptr", p.gui.Hwnd, "Ptr", 0, "Ptr", 0, "UInt", 0x485)
+}
+PalMove(d) {
+    p := st.pal, n := p.hits.Length
+    if !n
+        return
+    to := p.sel + d
+    p.sel := Abs(d) > 1 ? Max(1, Min(n, to)) : to < 1 ? n : to > n ? 1 : to          ; one step past the end starts over
+    p.off := Max(p.sel - PAL_ROWS, Min(p.off, p.sel - 1))
+    Frozen(p.gui, PalDraw)
+}
+PalHover(h) {                                      ; a moving mouse picks the row under it
+    p := st.pal
+    MouseGetPos &mx, &my
+    if (mx = p.mx && my = p.my || !p.of.Has(h))
+        return
+    p.mx := mx, p.my := my, i := p.of[h] + p.off
+    if (i != p.sel && i <= p.hits.Length)
+        p.sel := i, Frozen(p.gui, PalDraw)
+}
+PalRun(row := 0) {
+    p := st.pal, i := row ? row + p.off : p.sel
+    if (i > p.hits.Length)
+        return
+    it := p.hits[i], fn := it.fn
+    PalClose(false)
+    if (it.key != "")
+        PalUses(it.name, 1)
+    st.typing := false, g.Opt("+E0x08000000")
+    BackToGame()                                   ; the game has the keyboard again before anything happens
+    SetTimer () => fn(), -60
+}
+PalClose(back := true) {
+    if !(p := st.pal)
+        return
+    st.pal := 0, was := st.prevWin
+    if back                                        ; Esc: back to the message box, with what was typed there
+        StartTyping(), st.prevWin := was, CaretEnd()
+    p.gui.Destroy()
+}
+
 StopTyping(clear := true) {
     st.typing := false
     if clear
@@ -570,6 +861,7 @@ BackToGame() {
 
 SendChat(withShot := false) {
     ClearMarks()
+    st.recall := 0
     text := Trim(StrReplace(StrReplace(inp.Value, "`r"), "`n", " "))
     force := st.botForce, st.botForce := false
     if (SubStr(text, 1, 1) = "!")                  ; ! = always ask Claude
@@ -1635,6 +1927,12 @@ UpdateConn() {
         SetTxt(connTxt, t)
         st.connT := t
     }
+    SendLook()
+}
+SendLook() {                                       ; while Claude works and nothing is typed, Send is a Stop button
+    stop := st.waiting && Trim(inp.Value) = "", ic := Chr(stop ? 0xEE95 : 0xE724)
+    if (bSend.Value != ic)
+        SetTxt(bSend, ic), TIPS[bSend.Hwnd] := stop ? "Stop: Claude drops this answer" : "Send (Enter)"
 }
 
 Changed(file) {
@@ -1704,10 +2002,27 @@ ShowHistory() {
 }
 
 EmptyChat() {                                      ; a first look that shows what FCO can do: tap a line to try it
-    ex := ""
-    for q in ["Where is the flight master in Feralas?", "Who drops The Rockpounder?", "What does Bloodthirst do?", "What should I upgrade first?"]
-        ex .= "`n- {{" q "|try:" BotEnc(q) "}}"
-    return "Ask anything about WoW: Forever:" ex "`nItems, gear upgrades, drops, quests, vendors and spells are answered by FCO itself. Advice, macros and pictures go to Claude."
+    p := BotProf(), cls := p.Get("class", ""), lv := p.Get("level", "")
+    out := "§h|" (p.Get("name", "") != "" ? "What do you need, " p["name"] "?" : "What do you need?")
+        . "`n§s|" (cls != "" ? "Answers fit your level " lv " " cls ". " : "") "Tap one to try it."
+    ; icon | question | who answers it
+    out .= GdCall("GdHasGear") ? "`n§c|E74A|What should I upgrade first?|instant`n§c|E945|What enchants fit my boots?|instant"
+        : "`n§c|E707|Where is the flight master in Feralas?|instant`n§c|E945|What does Bloodthirst do?|instant"
+    out .= "`n§c|E721|Who drops The Rockpounder?|instant"
+    out .= "`n§c|E943|" (cls != "" ? "Write me a good " StrLower(cls) " macro" : "Write me a good opener macro") "|Claude"
+    return out "`n§s|Instant = from FCO's own game data, free."
+}
+EmptyLine(line, tw, fs2) {                         ; one line of that first screen as rich text
+    q := StrSplit(line, "|")
+    switch q[1] {
+        case "§h": return "\pard\sb60\sa0\b\cf2\fs" (fs2 + 5) " " RtfEsc(q[2]) "\b0\cf1\fs" fs2 "\par "
+        case "§s": return "\pard\sb40\sa90\cf4\f3\fs" (fs2 - 4) " " RtfEsc(q[2]) "\f0\cf1\fs" fs2 "\par "
+    }
+    b := "\brdrs\brdrw10\brdrcf15", mid := tw - 1050
+    return "\trowd\trgaph160\trleft60\clvertalc\clbrdrl" b "\clbrdrt" b "\clbrdrb" b "\cellx" mid "\clvertalc\clbrdrr" b "\clbrdrt" b "\clbrdrb" b "\cellx" tw
+        . "\pard\intbl\ql\sb50\sa50\f2\cf2\fs" (fs2 - 1) " \u" (Integer("0x" q[2]) - 65536) "?\f0\fs" (fs2 - 1) "   "
+        . '{\field{\*\fldinst{HYPERLINK "fco:act:try:' BotEnc(q[3]) '"}}{\fldrslt{\cf1 ' RtfEsc(q[3]) "}}}\cell"
+        . "\pard\intbl\qr\sb50\sa50\f3\cf" (q[4] = "Claude" ? 3 : 13) "\fs" (fs2 - 5) " " q[4] "\f0\cf1\cell\row\pard\sb0\sa0\fs8\par\fs" fs2 " "
 }
 
 SetRtf(rtf, how) {                                 ; how: 0 = replace the whole chat, 2 = replace the selection
@@ -1768,10 +2083,10 @@ DrawEnd(text) {
 ChatRtf(chatText, adding := false) {
     c := st.chat, fs2 := c.size * 2
     ; colors: 1 text, 2 gold, 3 Claude, 4 dim, 5 code, 6 box, 7 bright gold, 8 box border,
-    ;         9 box header, 10 macro [conditions], 11 macro #directive, 12 macro text, 13 gain, 14 loss
+    ;         9 box header, 10 macro [conditions], 11 macro #directive, 12 macro text, 13 gain, 14 loss, 15 card border
     rtf := "{\rtf1\ansi\deff0{\fonttbl{\f0 " RtfEsc(c.font) ";}{\f1 Consolas;}{\f2 " ICONF ";}{\f3 Segoe UI;}}{\colortbl `;"
-        . RtfCol(c.color) RtfCol(GOLD) RtfCol("E8926A") RtfCol(Mix(c.color, c.bg, 0.45)) RtfCol("A6D8FF") RtfCol(Mix("000000", c.bg, 0.55)) RtfCol("FFD866")
-        . RtfCol(Mix(GOLD, c.bg, 0.30)) RtfCol(Mix(GOLD, Mix("000000", c.bg, 0.3), 0.10)) RtfCol("7FC8C0") RtfCol("C9A0FF") RtfCol("ECECEC") RtfCol("7BD88F") RtfCol("F2857A") "}"
+        . RtfCol(c.color) RtfCol(GOLD) RtfCol("E8926A") RtfCol(Mix(c.color, c.bg, 0.56)) RtfCol("A6D8FF") RtfCol(Mix("000000", c.bg, 0.55)) RtfCol("FFD866")
+        . RtfCol(Mix(GOLD, c.bg, 0.30)) RtfCol(Mix(GOLD, Mix("000000", c.bg, 0.3), 0.10)) RtfCol("7FC8C0") RtfCol("C9A0FF") RtfCol("ECECEC") RtfCol("7BD88F") RtfCol("F2857A") RtfCol(Mix("FFFFFF", c.bg, 0.17)) "}"
         . "\f0\fs" fs2 "\cf1 " (adding = 2 ? "\par " : "")      ; 2 = the line above isn't empty, so start a new one
     ; Every ``` block is drawn as a "Copy window": a header strip with that label and a Copy link on the
     ; right, then the text (macros in editor colors), thin gold border.
@@ -1784,7 +2099,7 @@ ChatRtf(chatText, adding := false) {
     CardRow(last := false) => "\trowd\trgaph200\trleft60" Cell(0, 1, 1, 0, last, tw)   ; no shading: Windows' rich text turns text in shaded cells white
     if !adding
         st.codeBlocks := []
-    code := false, card := false, cur := []
+    code := false, card := false, cur := [], top := !adding      ; top = nothing drawn yet
     lines := StrSplit(RegExReplace(StrReplace(chatText, "`r"), "m)^((?:\[\d\d:\d\d\] )?(?:Claude|FCO):) ?(``````)", "$1`n$2"), "`n")
     for li, line in lines {
         if RegExMatch(line, "i)^\s*``````\s*(\w*)\s*(.*)$", &fm) {
@@ -1818,13 +2133,18 @@ ChatRtf(chatText, adding := false) {
                 rtf .= "\pard\li200\sb0\sa0\f1\fs" (fs2 - 2) "\cf5\highlight6  " RtfEsc(line) " \highlight0\f0\fs" fs2 "\cf1\par "
             first := false
             continue
-        }        if (Trim(line) = "")
+        }
+        if (Trim(line) = "")
             continue
+        if (SubStr(line, 1, 1) = "§" && RegExMatch(line, "^§[hsc]\|")) {
+            rtf .= EmptyLine(line, tw, fs2)
+            continue
+        }
         if RegExMatch(line, "^(?:» |\s+· )?(\[\d\d:\d\d\] )?(You|Claude|FCO|Note|Guide): ?(.*)$", &m) {
             col := m[2] = "You" ? 2 : m[2] = "Claude" ? 3 : m[2] = "FCO" ? 10 : 4
             ts := m[1] != "" ? "\cf4\fs" (fs2 - 4) " " RtfEsc(Trim(m[1], "[] ")) "  \fs" fs2 : ""
             body := m[2] = "Note" ? "\i\cf4 " RtfEsc(m[3]) "\i0" : "\cf1 " (m[2] = "You" ? Md(RtfEsc(m[3])) : HlLink(Md(RtfEsc(m[3]))))
-            rtf .= "\pard\sb" Round(c.size * 16) "\sa0\sl276\slmult1 " ts "\b\cf" col " " m[2] "\b0   " body "\cf1\par "
+            rtf .= "\pard\sb" Round(c.size * (top ? 4 : m[2] = "You" ? 24 : 9)) "\sa0\sl276\slmult1 " ts "\b\cf" col " " m[2] "\b0   " body "\cf1\par ", top := false
         } else if RegExMatch(line, "^\s*[-•*]\s+(.*)$", &bm)                ; bullet
             rtf .= "\pard\li340\fi-200\sb30\sa0\sl276\slmult1\b\cf3 \u8226?\b0\cf1   " HlLink(Md(RtfEsc(bm[1]))) "\par "
         else if RegExMatch(line, "^\s*(\d+)[.)]\s+(.*)$", &nm)             ; numbered step
@@ -1974,10 +2294,25 @@ CopyBlock(a) {
 HoverStyle(h, on) {
     if !TIPCTL.Has(h)
         return
-    try {                                          ; only the icon itself repaints: no blinking
-        TIPCTL[h].SetFont("c" (on ? GOLD : TIPCTL[h].HasOwnProp("uOff") ? TIPCTL[h].uOff : h = bAdmin.Hwnd ? "FFA726" : h = bWatch.Hwnd ? WatchCol() : h = bSend.Hwnd ? "FFFFFF" : SoftCol()))
-        TIPCTL[h].Redraw()
-    }
+    for c in HOVGRP.Has(h) ? HOVGRP[h] : [TIPCTL[h]]
+        try {                                      ; only the button itself repaints: no blinking
+            c.SetFont("c" (on ? GOLD : RestCol(c)))
+            if TILES.Has(h)
+                c.Opt(on ? "Background" TileCol(TILES[h]) : "BackgroundTrans")
+            c.Redraw()
+        }
+}
+RestCol(c) => c.HasOwnProp("uOff") ? c.uOff : c = bAdmin ? "FFA726" : c = bWatch ? WatchCol() : c = bSend ? "FFFFFF" : SoftCol()
+TileCol(kind) => kind = "bar" ? Mix("FFFFFF", Mix(Hex6(Th().acc1), Hex6(Th().acc2), 0.45), 0.14) : Mix("FFFFFF", Hex6(Th().bg2), 0.11)
+; Cuts a control to soft corners (top / bottom = only that half, so an icon and its name form one tile).
+SoftTile(ctl, half := "") {
+    static was := Map()
+    ctl.GetPos(, , &cw, &ch), d := Round(10 * ScaleF())
+    if (was.Get(ctl.Hwnd, "") = cw "x" ch "x" d)   ; same size: already cut
+        return
+    was[ctl.Hwnd] := cw "x" ch "x" d
+    rgn := DllCall("CreateRoundRectRgn", "Int", 0, "Int", half = "bottom" ? -d : 0, "Int", cw + 1, "Int", (half = "top" ? ch + d : ch) + 1, "Int", d, "Int", d, "Ptr")
+    DllCall("SetWindowRgn", "Ptr", ctl.Hwnd, "Ptr", rgn, "Int", 0)
 }
 
 ; Fades the panel back while you play; full strength when the mouse is on it, while typing, or on a new reply.
@@ -1986,7 +2321,7 @@ FadeTick() {
         return
     MouseGetPos ,, &w
     lib := st.lib ? st.lib.Hwnd : -1
-    active := !S["FadeIdle"] || st.typing || st.unread || st.menuOpen || st.settings || w = g.Hwnd || w = lib
+    active := !S["FadeIdle"] || st.typing || st.unread || st.menuOpen || st.settings || st.pal || w = g.Hwnd || w = lib
     target := active ? st.opFull : Round(st.opFull * 0.72)
     if (st.alpha = target)
         return
@@ -2066,9 +2401,9 @@ ApplyLookNow() {
     verTxt.SetFont("s" Round(7 * sc) " norm c" Mix(GOLD, "000000", 0.55), "Segoe UI")
     gem.SetFont("s" Round(10 * sc) " bold", "Segoe UI Symbol")
     for c in [bHelp, bProf, bSet, bLock, bPower, bHide, bAdmin, bMore]
-        c.SetFont("s" Round(10 * sc) " norm c" SoftCol(), ICONF)
+        c.SetFont("s" Round(10 * sc) " norm q4 c" SoftCol(), ICONF)
     if (bDiscord.Type = "Text")
-        bDiscord.SetFont("s" Round(10 * sc) " norm c" GOLD, ICONF)
+        bDiscord.SetFont("s" Round(10 * sc) " norm q4 c" GOLD, ICONF)
     bAdmin.SetFont("cFFA726")                          ; the not-admin warning stays amber
     statusTxt.SetFont("s" Round(8 * sc) " norm c" Mix(SoftCol(), Hex6(T.bg1), 0.75), "Segoe UI")
     connTxt.SetFont("s" Round(8 * sc) " norm", "Segoe UI Semibold")
@@ -2079,9 +2414,10 @@ ApplyLookNow() {
     SendMessage 0x443, 0, Swap(fb), hist               ; EM_SETBKGNDCOLOR
     inp.SetFont("s" fs " norm c" fc, fnt), inp.Opt("Background" fb)
     for c in [bSend, bCap, bFocus, bWatch, bShow, bLib, bSnap, bQuick]
-        c.SetFont("s" Round((c = bSend ? 11 : 12) * sc) " norm c" (c = bSend ? "FFFFFF" : SoftCol()), ICONF)
+        c.SetFont("s" Round((c = bSend ? 11 : 12) * sc) " norm q4 c" (c = bSend ? "FFFFFF" : SoftCol()), ICONF)
+    st.lblSize := 0                                ; Layout picks the size that fits
     for c in ROWLBL
-        c.SetFont("s" Round(7 * sc) " norm c" Mix(SoftCol(), Hex6(T.bg2), 0.7), "Segoe UI")
+        c.uOff := Mix(SoftCol(), Hex6(T.bg2), 0.75), c.SetFont("s" Round(7 * sc) " norm c" c.uOff, "Segoe UI")
     Rounded(g)
     bWatch.SetFont("c" WatchCol())                 ; the video highlighter has its own color
     op := S["Opacity"] + 0
@@ -2110,7 +2446,7 @@ Layout() {
         if (c = bDiscord && c.Type = "Pic")
             c.Move(bx + Z(5), Z(9), Z(16), Z(16))
         else
-            c.Move(bx, Z(5), Z(26), Z(24))
+            c.Move(bx, Z(5), Z(25), Z(24)), SoftTile(c)
     }
     boxes := [], buttons := []
     if st.collapsed {
@@ -2135,10 +2471,20 @@ Layout() {
         buttons.Push([W - pad - Z(40), y + Z(4), Z(36), ih - 2 * Z(4), "main"])
         bSend.Move(W - pad - Z(40), y + Z(4), Z(36), ih - 2 * Z(4))
         y += ih + Z(6)
-        bw := (W - 2 * pad) // ROW.Length
+        bw := (W - 2 * pad) // ROW.Length, gap := Z(1)
+        static need := Map()                                ; the widest name at this scale
+        if !need.Has(sc)
+            need[sc] := TextWidth("Snap + ask", 8 * sc, "Segoe UI")
+        lblSize := Round((need[sc] <= bw - 2 * gap ? 8 : 7) * sc)
+        if (!st.HasOwnProp("lblSize") || st.lblSize != lblSize) {
+            st.lblSize := lblSize
+            for c in ROWLBL
+                c.SetFont("s" lblSize)
+        }
         for i, c in ROW {
-            bxx := pad + (i - 1) * bw
-            c.Move(bxx, y + Z(2), bw, Z(22)), ROWLBL[i].Move(bxx, y + Z(24), bw, Z(14))
+            bxx := pad + (i - 1) * bw + gap
+            c.Move(bxx, y, bw - 2 * gap, Z(24)), ROWLBL[i].Move(bxx, y + Z(24), bw - 2 * gap, Z(17))
+            SoftTile(c, "top"), SoftTile(ROWLBL[i], "bottom")
         }
         H := y + rh + Z(6)
         for c in BODY
@@ -2311,7 +2657,8 @@ DrawFrame(W, H, tH, boxes, buttons, T, hov := 0) {
     GradH(gr, W // 2, tH, W - W // 2, 1, T.trim, Dk(T.trim, 0.25))
     Grad(gr, 0, tH + 1, W, 7, 0x60000000, 0x00000000)           ; soft shadow under the title bar
     DllCall("gdiplus\GdipSetSmoothingMode", "Ptr", gr, "Int", 4)
-    Diamond(gr, W // 2, tH, 4, T.trim)
+    if tH                                                       ; (a window without a title bar has no gem)
+        Diamond(gr, W // 2, tH, 4, T.trim)
     for b in boxes {
         if (b.Length >= 5 && Type(b[5]) = "String") {
             UShape(gr, b, T)
@@ -2517,7 +2864,6 @@ OpenSettings(page := "General", px := "", py := "") {
     old := st.settings
     if old
         old.GetPos(&px, &py)
-    S["RunAsAdmin"] := AdminTaskExists() ? 1 : 0   ; the switch shows whether the task really exists
     W := 660, H := 616, barH := 36
     ; Built completely while hidden and shown once at the end: no flash of all pages drawn on top of each other.
     sg := Gui("+AlwaysOnTop -Caption +ToolWindow +OwnDialogs", pages = GUIDE_PAGES ? "FCO Guide" : "FCO Settings")
@@ -2525,7 +2871,7 @@ OpenSettings(page := "General", px := "", py := "") {
     sbg := sg.AddPicture("x0 y0 w" W " h" H)
     sg.SetFont("s11 bold c" GOLD, TFONT)
     sg.AddText("x16 y7 w460 h22 BackgroundTrans 0x200", pages = GUIDE_PAGES ? "How FCO works" : "Settings")
-    sg.SetFont("s9 norm c" SoftCol(), ICONF)
+    sg.SetFont("s9 norm q4 c" SoftCol(), ICONF)
     sx := sg.AddText("x" W - 34 " y4 w30 h28 BackgroundTrans Center 0x200", Chr(0xE8BB))
     sx.OnEvent("Click", (*) => CloseSettings())
 
@@ -2539,12 +2885,12 @@ OpenSettings(page := "General", px := "", py := "") {
     y := barH + 12
     for p in pages {
         if (p[4] != "") {
-            sg.SetFont("s7 bold c" Mix(UDim(), Hex6(Th().bg2), 0.85), "Segoe UI")
+            sg.SetFont("s7 bold q2 c" Mix(UDim(), Hex6(Th().bg2), 0.85), "Segoe UI")
             y += 7, sg.AddText("x22 y" y " w130 h16 BackgroundTrans 0x200", p[4]), y += 18
         }
-        sg.SetFont("s10 norm c" SoftCol(), ICONF)
+        sg.SetFont("s10 norm q4 c" SoftCol(), ICONF)
         ic := sg.AddText("x22 y" y " w22 h28 BackgroundTrans 0x200", Chr(p[3]))
-        sg.SetFont("s9 norm c" SoftCol(), "Segoe UI")
+        sg.SetFont("s9 norm q2 c" SoftCol(), "Segoe UI")
         n := sg.AddText("x50 y" y " w108 h28 BackgroundTrans 0x200", p[2])
         fn := ShowPage.Bind(p[1])
         for c in [ic, n]
@@ -2554,7 +2900,7 @@ OpenSettings(page := "General", px := "", py := "") {
         st.pages[p[1]] := [], st.pageBtns[p[1]] := [], st.pageBoxes[p[1]] := []
         y += 29
     }
-    sg.SetFont("s8 norm c" UDim(), "Segoe UI")
+    sg.SetFont("s8 norm q2 c" UDim(), "Segoe UI")
     sg.AddText("x22 y" H - 28 " w140 h18 BackgroundTrans 0x200", "FCO " FCO_VERSION)
     st.settings := sg, st.sFrame := {W: W, H: H, tH: barH, bg: sbg}
     if !old {
@@ -2565,11 +2911,18 @@ OpenSettings(page := "General", px := "", py := "") {
         g.GetPos(&gx, &gy)
         px := gx - W - 10 < 0 ? gx + st.W + 10 : gx - W - 10, py := Max(0, Min(gy, A_ScreenHeight - H))
     }
+    SetTimer AdminSwitch, -40                      ; asking Windows takes a moment: the window doesn't wait for it
     ShowPage(page)                                 ; pick the page while still hidden...
     Rounded(sg)
     sg.Show("x" px " y" py " w" W " h" H)          ; ...then appear, finished
     if old
         old.Destroy()
+}
+
+AdminSwitch() {                                    ; the switch shows whether the Windows task really exists
+    has := AdminTaskExists() ? 1 : 0
+    if (has != S["RunAsAdmin"])
+        S["RunAsAdmin"] := has, SetSwitch("RunAsAdmin")
 }
 
 ; The theme's own colors changed: build the window again in the same place (typed text is kept).
@@ -2659,7 +3012,7 @@ ForgetTips() {                                     ; the window is gone: so are 
     st.setTips := []
 }
 UText(u, text, x, y, w, font, face := "Segoe UI", opt := "") {
-    u.g.SetFont("norm"), u.g.SetFont(font, face)
+    u.g.SetFont("norm"), u.g.SetFont(font (face = ICONF ? " q4" : " q2"), face)
     c := u.g.AddText("x" x " y" y " w" w " BackgroundTrans " opt, text)
     st.pages[u.p].Push(c)
     return c
@@ -3003,7 +3356,7 @@ GuideButtons(u) {
         , [0xE714, "Watch", "Type your question, click this, drag a box. FCO watches for 8 seconds and sends both."]
         , [0xE707, "Show me", "Marks on your screen what Claude just talked about."]
         , [0xE8B9, "Library", "Look at, attach or delete your photos."]
-        , [0xE724, "Snap + ask", "Takes a photo and sends it with your message."]
+        , [0xE8BD, "Snap + ask", "Takes a photo and sends it with your message."]
         , [0xE945, "Quick", "Ready-made questions, your guide links and volume mixes."]]
         UInfo(u, r*)
     UEnd(u, 12)
@@ -3037,6 +3390,8 @@ GuideWoW(u) {
 }
 GuideTips(u) {
     UCard(u)
+    UInfo(u, 0xE721, "Find anything: Ctrl+K", "In the message box. Type a few letters of a command, setting, macro or guide, then Enter.")
+    UInfo(u, 0xE70E, "Your earlier messages: ↑", "Press ↑ in the message box. It also brings back a message you dropped with Esc.")
     UInfo(u, 0xE722, "Attach a photo", "Type [P2] to send photo 2 along.")
     UInfo(u, 0xE767, "Switch your volume", "Type [V1] or the name of a mix. Save mixes in Settings > Volume; they can also switch by themselves in calls.")
     UInfo(u, 0xE71B, "Guides", "Add guide links in Settings > Profile. Claude follows them in its answers.")
@@ -4784,6 +5139,11 @@ LeftDown(wParam, lParam, msg, hwnd) {
     root := DllCall("GetAncestor", "Ptr", hwnd, "UInt", 2, "Ptr")
     if (st.settings && root = st.settings.Hwnd) {   ; settings: drag by any empty spot
         if (hwnd = root || hwnd = st.sFrame.bg.Hwnd)
+            PostMessage 0xA1, 2, , , "ahk_id " root
+        return
+    }
+    if (st.pal && root = st.pal.gui.Hwnd) {
+        if (hwnd = root || hwnd = st.pal.bg.Hwnd)
             PostMessage 0xA1, 2, , , "ahk_id " root
         return
     }
