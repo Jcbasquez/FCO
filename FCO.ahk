@@ -21,7 +21,7 @@ if A_IsAdmin                                       ; let a normal (non-admin) st
     DllCall("ChangeWindowMessageFilterEx", "Ptr", A_ScriptHwnd, "UInt", 0x8123, "UInt", 1, "Ptr", 0)
 ; VERSION: X.Y.Z, each a single digit, counted like an odometer: every release adds 1 to Z; 9 rolls over (1.9.9 -> 2.0.0).
 ; This line is the only place the version lives (the installer and updater read it from here).
-FCO_VERSION := "1.9.8"
+FCO_VERSION := "1.9.9"
 FCO_REPO := "jcbasquez/FCO"                     ; GitHub repo that hosts the releases
 ; ============================================================================================
 ;  Forever Claude Overlay (FCO)  -  a Blizzard-style chat panel for talking to Claude in WoW.
@@ -1491,7 +1491,7 @@ ImportChar(who, body, quiet := false) {
     target := (st.detectMode = "update" && S["Profile"] != "" && S["Profile"] != other) ? S["Profile"] : want
     isNew := !FileExist(ProfilePath(target))
     p := ReadProfile(target)
-    if (RegExMatch(body, "m)^health=0\s*$") && RegExMatch(p.char, "m)^health=[1-9]"))
+    if (!CharComplete(body) && CharComplete(p.char))
         return                                     ; WoW had already unloaded the character: keep the good report
     p.char := "detected=" FormatTime(, "yyyy-MM-dd HH:mm") "`n" Trim(StrReplace(body, "`r"), "`n ")
     WriteProfile(target, p)
@@ -1534,6 +1534,9 @@ SVFiles() {
     return list
 }
 
+; At logout older FCO addons saved a half-empty report: no stats, no gear, no bags.
+CharComplete(body) => RegExMatch(body, "m)^stats=Str [1-9]") && !RegExMatch(body, "m)^bags=0 of 0")
+
 CharWatch() {
     static seen := Map()
     for f in SVFiles() {
@@ -1546,12 +1549,24 @@ CharWatch() {
         try txt := FileRead(f, "UTF-8")
         catch
             continue
-        if !RegExMatch(txt, '\["charTime"\]\s*=\s*(\d+)', &ct) || ct[1] + 0 <= S["LastCharTime"] + 0
+        if !RegExMatch(txt, '\["charTime"\]\s*=\s*(\d+)', &ct) || (ct[1] + 0 <= S["LastCharTime"] + 0 && (S["Profile"] = "" || CharComplete(ReadProfile(S["Profile"]).char)))
             continue
+        known := ct[1] + 0 <= S["LastCharTime"] + 0        ; seen before, but the profile is broken: only a whole report helps
         if !RegExMatch(txt, 's)\["char"\]\s*=\s*"((?:[^"\\]++|\\.)*+)"', &cm)
             continue
         SetS("LastCharTime", ct[1])
-        ImportChar("", LuaUnescape(cm[1]), !RegExMatch(txt, '\["charManual"\]\s*=\s*true'))
+        body := LuaUnescape(cm[1])
+        if !CharComplete(body) {                   ; WoW keeps the save before this one: use it when it's the same character and whole
+            try old := FileRead(f ".bak", "UTF-8")
+            catch
+                old := ""
+            if (RegExMatch(old, 's)\["char"\]\s*=\s*"((?:[^"\\]++|\\.)*+)"', &om) && CharComplete(ob := LuaUnescape(om[1]))
+                && RegExMatch(ob, "m)^name=.*$", &n1) && RegExMatch(body, "m)^name=.*$", &n2) && n1[0] = n2[0])
+                body := ob
+        }
+        if (known && (!CharComplete(body) || !RegExMatch(body, "m)^name=(.*)$", &n1) || !RegExMatch(ReadProfile(S["Profile"]).char, "m)^name=(.*)$", &n2) || Trim(n1[1]) != Trim(n2[1])))
+            continue
+        ImportChar("", body, !RegExMatch(txt, '\["charManual"\]\s*=\s*true'))
     }
 }
 
@@ -1671,9 +1686,9 @@ ShowHistory() {
 
 EmptyChat() {                                      ; a first look that shows what FCO can do: tap a line to try it
     ex := ""
-    for q in ["Where is the flight master in Feralas?", "Who drops The Rockpounder?", "What does Bloodthirst do?"]
+    for q in ["Where is the flight master in Feralas?", "Who drops The Rockpounder?", "What does Bloodthirst do?", "What should I upgrade first?"]
         ex .= "`n- {{" q "|try:" BotEnc(q) "}}"
-    return "Ask anything about WoW: Forever:" ex "`nItems, drops, quests, vendors and spells are answered by FCO itself. Advice, macros and pictures go to Claude."
+    return "Ask anything about WoW: Forever:" ex "`nItems, gear upgrades, drops, quests, vendors and spells are answered by FCO itself. Advice, macros and pictures go to Claude."
 }
 
 SetRtf(rtf, how) {                                 ; how: 0 = replace the whole chat, 2 = replace the selection
@@ -1719,10 +1734,10 @@ CheckLive() {
 ChatRtf(chatText, adding := false) {
     c := st.chat, fs2 := c.size * 2
     ; colors: 1 text, 2 gold, 3 Claude, 4 dim, 5 code, 6 box, 7 bright gold, 8 box border,
-    ;         9 box header, 10 macro [conditions], 11 macro #directive, 12 macro text
+    ;         9 box header, 10 macro [conditions], 11 macro #directive, 12 macro text, 13 gain, 14 loss
     rtf := "{\rtf1\ansi\deff0{\fonttbl{\f0 " RtfEsc(c.font) ";}{\f1 Consolas;}{\f2 " ICONF ";}{\f3 Segoe UI;}}{\colortbl `;"
         . RtfCol(c.color) RtfCol(GOLD) RtfCol("E8926A") RtfCol(Mix(c.color, c.bg, 0.45)) RtfCol("A6D8FF") RtfCol(Mix("000000", c.bg, 0.55)) RtfCol("FFD866")
-        . RtfCol(Mix(GOLD, c.bg, 0.30)) RtfCol(Mix(GOLD, Mix("000000", c.bg, 0.3), 0.10)) RtfCol("7FC8C0") RtfCol("C9A0FF") RtfCol("ECECEC") "}"
+        . RtfCol(Mix(GOLD, c.bg, 0.30)) RtfCol(Mix(GOLD, Mix("000000", c.bg, 0.3), 0.10)) RtfCol("7FC8C0") RtfCol("C9A0FF") RtfCol("ECECEC") RtfCol("7BD88F") RtfCol("F2857A") "}"
         . "\f0\fs" fs2 "\cf1 " (adding ? "\par " : "")          ; the answer being written starts on its own line
     ; Every ``` block is drawn as a "Copy window": a header strip with that label and a Copy link on the
     ; right, then the text (macros in editor colors), thin gold border.
@@ -1835,6 +1850,9 @@ HlLink(s) {                                        ; "highlighter" in Claude's a
 }
 
 Md(s) {                                            ; **bold** = gold bold, `code` = code font
+    ; gear changes: gains green, losses red, and a number never gets torn from its sign or its name
+    if RegExMatch(s, "\\u8722\?\d|gives: |Compared with your |\. (?:Drops from|Quest reward|Usually about|Sold by|Crafted by) ")
+        s := RegExReplace(RegExReplace(s, "\\u8722\?(\d[\d.]*%?) ", "{\cf14 \_$1}\~"), "\+(\d[\d.]*%?) ", "{\cf13 +\u8288?$1}\~")
     s := RegExReplace(s, "\*\*(.+?)\*\*", "\b\cf7 $1\cf1\b0 ")
     return RegExReplace(s, "``([^``]+)``", "\f1\cf5 $1\f0\cf1 ")
 }
@@ -2615,7 +2633,7 @@ OpenSettings(page := "General") {
 
     ; --- Game data (FCO's own answers, no Claude) ---
     y := cy
-    Note("Game data", cx, y, 370, 58, "FCO keeps its own WoW: Forever database on this PC: items, drops, vendors, quests, NPCs, spells and map spots. It answers those questions by itself, instantly, and gives Claude the facts for harder ones.", PARCH, 8)
+    Note("Game data", cx, y, 370, 58, "FCO keeps its own WoW: Forever database on this PC: items with their real stats, drops, vendors, quests, NPCs, spells and map spots. It answers those questions by itself, instantly, and gives Claude the facts for harder ones.", PARCH, 8)
     y += 62
     AddToggle(sg, "Game data", "GameData", cx, y), y += 34
     sg.SetFont("s9 norm cFFFFFF", TFONT)
@@ -2624,7 +2642,7 @@ OpenSettings(page := "General") {
     y += 46
     AddBtn(sg, "Game data", "UPDATE NOW", cx, y, 150, (*) => (GdCall("GdUpdate", true), SetTimer(GameDataStatus, -1200)))
     y += 42
-    Note("Game data", cx, y, 370, 130, "Checked once a week: a plain download of about 24 MB. Nothing about you or your character is sent.`n`nData: ForeverDB by foreverfraddons (GPL-3.0), merged from QuestieDB, AllTheThings, VMaNGOS, cMaNGOS, pfQuest, Drop Tables (CC BY-SA 4.0) and players' recordings. Every source and license: data\LICENSE-DATA.txt. World of Warcraft is a trademark of Blizzard Entertainment; FCO isn't affiliated with them.")
+    Note("Game data", cx, y, 370, 130, "Checked once a week: a plain download of about 24 MB. Nothing about you or your character is sent.`n`nData: ForeverDB by foreverfraddons (GPL-3.0), merged from QuestieDB, AllTheThings, VMaNGOS, cMaNGOS, pfQuest, Drop Tables (CC BY-SA 4.0) and players' recordings. Item stats: the records WoW keeps on this PC and the game's tables from wago.tools. Every source and license: data\LICENSE-DATA.txt. World of Warcraft is a trademark of Blizzard Entertainment; FCO isn't affiliated with them.")
 
     ; --- Developer (only with the developer key): ask Claude to change FCO ---
     if IsDev() {
@@ -2686,7 +2704,7 @@ GameDataStatus() {
     if !(st.settings && st.HasOwnProp("gdStatus"))
         return
     s2 := GdCall("GdState"), ok := GdCall("GdReady")
-    t := ok ? "Ready. Data from " ok "." : S["GameData"] ? "Not downloaded yet." : "Off."
+    t := ok ? "Ready. Data from " ok ((sv := GdCall("GdStatsVer")) != "" ? ", item stats for game version " sv "." : ". No item stats yet.") : S["GameData"] ? "Not downloaded yet." : "Off."
     if (s2 is Array && s2[1] = "busy")
         t .= "`nUpdating now (" s2[2] ")…", SetTimer(GameDataStatus, -2000)
     else if (s2 is Array && s2[1] = "error")
@@ -3310,6 +3328,8 @@ FCO is a chat window over WoW. Type a question, press Enter, and Claude answers 
 FCO HELPER: simple things are answered by FCO itself, instantly and without using Claude (controls, your level/gold/rep/quests, your saved macros, repeat questions, lookups, math). Type "what can you do" to see all. Start a message with ! to always ask Claude.
 
 GAME DATA: FCO has its own WoW: Forever database. Ask for any item, drop, vendor, quest, NPC, spell or flight master: it answers at once, without Claude.
+
+GEAR: FCO knows the real stats of the game's items and what you wear. Ask "what should I upgrade first", "best helm for me", "is Ravager an upgrade", "Ravager or The Rockpounder", "what enchants fit my boots". The order is a rough score; ask Claude when it's close.
 
 CLAUDE: turn on Settings > Claude > "Keep Claude connected while FCO runs". FCO then keeps a hidden Claude ready, and you see its answer while it writes. Top left shows "Claude live". Says "Start Claude"? Click it.
 
@@ -4628,6 +4648,7 @@ BotHelpText() {
         . "- **Macros:** every macro Claude writes is saved. Ask ``my charge macro`` or ``my macros```n"
         . "- **Repeat questions:** the same question within 24 hours shows Claude's earlier answer`n"
         . "- **Game data:** where is Deadmire, who drops Ravager, what does Bloodthirst do, flight master in Feralas, any item, quest or NPC name`n"
+        . "- **Gear:** best helm for me, is Ravager an upgrade, Ravager or The Rockpounder, what enchants fit my boots`n"
         . "- **Math:** 40 ap or 15 str, 12*4+3`n"
         . "- ``usage``: how much I answered vs Claude`n"
         . "Start a message with ``!`` to always ask Claude."

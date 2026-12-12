@@ -313,13 +313,16 @@ local function BuildReport()
 end
 
 -- Saves the report. The overlay reads it from SavedVariables after the next reload / logout.
--- At logout WoW has already unloaded your character (health, gear and gold read as 0), so the report is
--- made while you play, whenever something changed and you're out of combat. Logout only writes it to disk.
+-- At logout WoW has already unloaded most of your character (gear, stats, gold and bags read as 0, while health
+-- and level still look right), so the report is made while you play, whenever something changed and you're out
+-- of combat. Logout only writes it to disk. A report without stats or bags is never saved over a good one.
 local dirty = false
+local function Complete(text)
+  return text and text:find("\nstats=Str [1-9]") and not text:find("\nbags=0 of 0")
+end
 local function Save()
-  if (UnitHealthMax("player") or 0) <= 1 then return false end      -- not loaded (yet / any more)
   local ok, text = pcall(BuildReport)
-  if ok and text then FCODB.char, FCODB.charTime, dirty = text, time(), false; return true end
+  if ok and (Complete(text) or not Complete(FCODB.char)) then FCODB.char, FCODB.charTime, dirty = text, time(), false; return true end
   return false
 end
 
@@ -328,7 +331,6 @@ ev:RegisterEvent("PLAYER_LOGOUT")          -- also fires on /reload: keeps FCO's
 ev:RegisterEvent("PLAYER_ENTERING_WORLD")
 ev:SetScript("OnEvent", function(_, e)
   if e == "PLAYER_LOGOUT" then
-    Save()                                     -- a /reload can still read everything; a real logout keeps the last report
     FCODB.charManual = FCODB.pending and true or false
     return
   elseif e ~= "PLAYER_ENTERING_WORLD" then

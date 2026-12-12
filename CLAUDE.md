@@ -5,7 +5,7 @@ The player types to you from the overlay. Answer them through files in this fold
 
 ## Live connection (default since 1.9.7)
 With Settings > Claude > "Keep Claude connected" on, FCO runs its own hidden Claude (`ClaudeLive.ps1`, instructions in `live-prompt.txt`) and shows the words while they're written. Then a Claude window has nothing to listen for: `wait-next.ps1` says so and exits. Don't start it again. The rest of this file is for the older file-based way (live connection off).
-Game facts: FCO has its own database (`data\game-*.db`, read by `GameData.ahk`, built by `DataPack.ps1` from ForeverDB). Messages can carry `{game data, ...}`: facts from the Forever client and players' recordings. Trust them over classic knowledge; no web search needed for what they cover.
+Game facts: FCO has its own database (`data\game-*.db`, read by `GameData.ahk`, built by `DataPack.ps1` from ForeverDB) and real item stats (`data\stats-*.db`, from WoW's own item cache + the client tables, worked out with the game's formula). Messages can carry `{game data, ...}`: facts from the Forever client and players' recordings. Trust them over classic knowledge; no web search needed for what they cover.
 
 ## Start listening
 Run this in the background (Bash or PowerShell tool with run_in_background):

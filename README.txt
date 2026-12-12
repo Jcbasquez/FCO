@@ -1,6 +1,6 @@
 ====================================================================
   FOREVER CLAUDE OVERLAY (FCO)
-  Version 1.9.8   |   Created by JB on December 8, 2026
+  Version 1.9.9   |   Created by JB on December 8, 2026
   Proprietary software. All rights reserved (see LICENSE.txt).
 ====================================================================
 
@@ -212,6 +212,10 @@ without alt-tabbing out of the game.
     or  my macros  to get them back in a Copy window
   - Repeat questions: the same question within 24 hours shows Claude's
     earlier answer (never for follow-ups like "and for prot?")
+  - Gear: what should I upgrade first, best helm for me, is Ravager an
+    upgrade, Ravager or The Rockpounder, what enchants fit my boots.
+    Real item stats, compared with what you wear (type /fco detect in
+    WoW once). The order is a rough score, effects aren't counted.
   - Game data: where is Deadmire, who drops Ravager, what does
     Bloodthirst do, flight master in Feralas, any item, quest or NPC
     name. Small typos are fine. FCO keeps its own WoW: Forever

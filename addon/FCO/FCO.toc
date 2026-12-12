@@ -2,7 +2,7 @@
 ## Title: |cffffd100FCO|r - Forever Claude Overlay
 ## Notes: Talks to the Forever Claude Overlay. /fco message = ask Claude, /fco detect = send your character, /fco chat = set up chat tabs.
 ## Author: FCO
-## Version: 1.2.0
+## Version: 1.2.1
 ## SavedVariables: FCODB
 
 FCO.lua

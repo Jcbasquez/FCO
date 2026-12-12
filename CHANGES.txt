@@ -2,6 +2,21 @@ FOREVER CLAUDE OVERLAY - CHANGES
 Version numbers: X.Y.Z, each a single digit, counted like an odometer.
   Every release adds 1 to the last digit; 9 rolls over (1.9.9 -> 2.0.0).
 
+1.9.9  (December 12, 2026)
+  - Gear help without Claude: FCO now knows the real stats of about
+    12,000 items. Ask "what should I upgrade first", "best helm for me",
+    "is Ravager an upgrade", "Ravager or The Rockpounder" or "what
+    enchants fit my boots". It compares with what you wear and says
+    where to get things and what they usually cost. Instant.
+  - Where the stats come from: the item records WoW keeps on your own PC
+    plus the game's public tables, worked out with the game's formula.
+  - Item answers show stats, effects, auction price and the difference to
+    your own gear. Claude gets these numbers too, so its gear advice is
+    faster and needs less searching.
+  - Really fixed: your profile losing gear and stats at logout (addon
+    1.2.1). The fix in 1.9.7 didn't work in the real game. FCO also
+    repairs a profile that was already broken, when it can.
+
 1.9.8  (December 11, 2026)
   - Fixed: tapping a web link in the chat did nothing. It now opens in
     your browser.
