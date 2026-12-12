@@ -21,7 +21,7 @@ if A_IsAdmin                                       ; let a normal (non-admin) st
     DllCall("ChangeWindowMessageFilterEx", "Ptr", A_ScriptHwnd, "UInt", 0x8123, "UInt", 1, "Ptr", 0)
 ; VERSION: X.Y.Z, each a single digit, counted like an odometer: every release adds 1 to Z; 9 rolls over (1.9.9 -> 2.0.0).
 ; This line is the only place the version lives (the installer and updater read it from here).
-FCO_VERSION := "2.0.2"
+FCO_VERSION := "2.0.3"
 FCO_REPO := "jcbasquez/FCO"                     ; GitHub repo that hosts the releases
 ; ============================================================================================
 ;  Forever Claude Overlay (FCO)  -  a Blizzard-style chat panel for talking to Claude in WoW.
@@ -55,6 +55,19 @@ for fl in [F.inbox, F.status, F.reply]
     if !FileExist(fl)
         FileAppend "", fl
 
+; Care.ahk (backups, check-up) is optional too. Damaged files are brought back before anything reads them.
+#Include *i Care.ahk
+CareCall(name, args*) {
+    static have := FileExist(A_ScriptDir "\Care.ahk")
+    if !have
+        return ""
+    try return %name%(args*)
+    catch as e
+        LogError(e, 0)
+    return ""
+}
+CareCall("CareHeal")
+
 ; ---------------- settings ----------------
 DEF := Map(
     "FollowScrollLock", 1, "OnlyOverWoW", 0, "TypeOnOpen", 1, "HideAfterSend", 0, "PopOnReply", 1, "FadeIdle", 1, "CheckUpdates", 1, "SkipVersion", "", "LastVersion", "", "LastCharTime", 0, "ProfileNames", "Full name",
@@ -68,7 +81,7 @@ DEF := Map(
     "CTrim", "E8C25A", "CGold", "FFD100", "CText", "EADFC4", "CInset", "0B0907", "CFont", "Friz Quadrata TT",
     "CaptureArea", "Full screen", "HideOnCapture", 1, "AutoAttach", 0,
     "Timestamps", 1, "KeepLines", 300, "Profile", "", "FirstRunDone", 0,
-    "NoBrackets", 0, "SpotShots", 1, "RunAsAdmin", 0, "AutoCallSwitch", 0, "CallMix", "V2", "NoCallMix", "V1", "AutoClaude", 0, "LocalBot", 1, "SmartShots", 1, "CheapModel", 1, "BotIntro", 0, "LiveClaude", 1, "LiveModel", "Default", "LiveEffort", "Low", "GameData", 1,
+    "NoBrackets", 0, "SpotShots", 1, "RunAsAdmin", 0, "AutoCallSwitch", 0, "CallMix", "V2", "NoCallMix", "V1", "AutoClaude", 0, "LocalBot", 1, "SmartShots", 1, "CheapModel", 1, "BotIntro", 0, "LiveClaude", 1, "LiveModel", "Default", "LiveEffort", "Low", "GameData", 1, "AutoBackup", 1,
     "Discord1Name", "", "Discord1Link", "", "Discord2Name", "", "Discord2Link", "", "DiscordPath", "")
 CHOICES := Map(
     "Theme", ["Horde", "Alliance", "Neutral", "Arcane", "Custom"],
@@ -89,8 +102,34 @@ CHOICES := Map(
     "KeepLines", [100, 300, 1000],
     "CallMix", ["V1", "V2", "V3", "V4", "V5"], "NoCallMix", ["V1", "V2", "V3", "V4", "V5"])
 S := Map()
-for k, v in DEF
+for k, v in DEF {
     S[k] := IniRead(F.ini, "s", k, v)
+    if !SettingOk(k, S[k])                         ; a damaged or hand-edited line must not break FCO: use how it came
+        S[k] := v
+}
+SettingOk(k, v) {
+    d := DEF[k]
+    if RegExMatch(d, "i)^[0-9a-f]{6}$")            ; a color
+        return RegExMatch(v, "i)^[0-9a-f]{6}$") > 0
+    if IsInteger(d)
+        return IsInteger(v) && (k != "Opacity" || (v >= 20 && v <= 100))
+    if !CHOICES.Has(k)
+        return true
+    for c in CHOICES[k]
+        if (c = v)
+            return true
+    return false
+}
+; Writes a file so it's either the old one or the new one, never half: a crash or power cut can't empty it.
+SafeWrite(path, text) {
+    fh := FileOpen(path ".new", "w", "UTF-8")
+    fh.Write(text), DllCall("FlushFileBuffers", "Ptr", fh.Handle), fh.Close()
+    if !DllCall("MoveFileEx", "Str", path ".new", "Str", path, "UInt", 9) {
+        err := OSError()
+        try FileDelete path ".new"
+        throw err
+    }
+}
 
 ; GameData.ahk is optional: FCO still runs without it (older updaters don't know that file).
 #Include *i GameData.ahk
@@ -134,7 +173,7 @@ Sha256(text) {
 WriteClaudeSettings() {
     deny := ""
     if !IsDev()
-        for p in ["./FCO.ahk", "./GameData.ahk", "./live-prompt.txt", "./data/**", "./FCO.exe", "./*.ps1", "./*.cmd", "./CLAUDE.md", "./README.txt", "./CHANGES.txt", "./LICENSE.txt"
+        for p in ["./FCO.ahk", "./GameData.ahk", "./Care.ahk", "./backups/**", "./live-prompt.txt", "./data/**", "./FCO.exe", "./*.ps1", "./*.cmd", "./CLAUDE.md", "./README.txt", "./CHANGES.txt", "./LICENSE.txt"
             , "./install.json", "./settings.ini", "./.claude/**", "//**/Interface/AddOns/FCO/**"]
             for t in ["Edit", "Write"]
                 deny .= (deny = "" ? "" : ",`n      ") '"' t "(" p ')"'
@@ -421,9 +460,11 @@ KeepConnected() {
 }
 ; Updaters before 1.9.7 only copy the files they know, so the first start after such an update gets the new ones
 ; from the same GitHub release, then restarts FCO once.
-FCO_PARTS := ["GameData.ahk", "ClaudeLive.ps1", "live-prompt.txt", "DataPack.ps1"]
-if !(A_Args.Length && A_Args[1] = "--selftest")
+FCO_PARTS := ["GameData.ahk", "Care.ahk", "ClaudeLive.ps1", "live-prompt.txt", "DataPack.ps1"]
+if !(A_Args.Length && A_Args[1] = "--selftest") {
     SetTimer GetParts, -2500
+    SetTimer () => CareCall("CareStart"), -6000
+}
 MissingParts() {
     for p in FCO_PARTS
         if !FileExist(DIR "\" p)
@@ -640,7 +681,7 @@ SETTING_AT := Map("General", "ShowKey FollowScrollLock OnlyOverWoW TypeOnOpen Hi
     , "Marks", "MarkOpacity MarkGlow MarkGlowSize MarkFont MarkThick MarkTime MarkEnd"
     , "Capture", "CaptureArea HideOnCapture AutoAttach SpotShots SmartShots", "Chat", "Timestamps NoBrackets KeepLines"
     , "Profile", "ProfileNames", "Claude", "AutoClaude LiveClaude LocalBot LiveModel LiveEffort"
-    , "Game data", "GameData", "Volume", "AutoCallSwitch CallMix NoCallMix")
+    , "Game data", "GameData", "Backups", "AutoBackup", "Volume", "AutoCallSwitch CallMix NoCallMix")
 PalItems() {
     out := []
     Put(icon, name, tag, fn, more := "") => out.Push({icon: icon, name: name, tag: tag, fn: fn, key: " " StrLower(RegExReplace(name " " more, "[^\w]+", " "))})
@@ -663,6 +704,8 @@ PalItems() {
     Put(0xE75C, "Clear screen marks", "", (*) => ClearMarks(), "remove box")
     Put(0xE895, "Check for updates", "v" FCO_VERSION, (*) => CheckUpdate(true), "version new")
     Put(0xE7E8, "Exit or power…", "", (*) => PowerMenu(), "quit restart shut down wow")
+    if FileExist(DIR "\Care.ahk")
+        Put(0xE81C, "Back up now", "", (*) => CareCall("CareNow"), "save copy settings profiles macros"), Put(0xE95E, "Copy a report for help", "", (*) => CareCall("CareCopyReport"), "problem error bug support")
     for q in LoadQuick()
         Put(0xE8BD, RegExReplace(q, "i)^\[shot\]\s*"), InStr(q, "[shot]") = 1 ? "Ask with photo" : "Ask", QuickPick.Bind(q), "question")
     macs := BotMacList(), seen := Map()
@@ -1662,8 +1705,7 @@ WriteProfile(name, p) {
     t := "FCO profile: " name "`n"
        . "(For Claude: CHARACTER comes from the game via the FCO addon. LINKS are guides the player wants you to use. NOTES are the player's own.)`n"
        . "=== CHARACTER ===`n" p.char "`n=== LINKS ===`n" p.links "`n=== NOTES ===`n" p.notes "`n"
-    fh := FileOpen(ProfilePath(name), "w", "UTF-8")
-    fh.Write(t), fh.Close()
+    SafeWrite(ProfilePath(name), t)
 }
 
 SetProfile(name) {
@@ -1963,10 +2005,9 @@ AddHist(who, text) {
     st.histText .= new
     cut := TrimHist()
     try {
-        if (cut || was = "" || !FileExist(F.hist)) {
-            fh := FileOpen(F.hist, "w", "UTF-8")
-            fh.Write(st.histText), fh.Close()
-        } else
+        if (cut || was = "" || !FileExist(F.hist))
+            SafeWrite(F.hist, st.histText)
+        else
             FileAppend new, F.hist, "UTF-8"
     }
     if (cut || was = "" || !st.HasOwnProp("chat"))
@@ -2802,6 +2843,7 @@ LABELS := Map(
     "LiveClaude", "Show the answer while Claude writes it",
     "LiveModel", "Claude model", "LiveEffort", "How hard Claude thinks",
     "GameData", "Answer from FCO's own game data",
+    "AutoBackup", "Back up by itself",
     "LocalBot", "FCO answers simple things itself",
     "CheapModel", "Simple questions use Claude's cheaper model",
     "SmartShots", "Only when the message is about your screen",
@@ -2844,6 +2886,9 @@ SETTING_PAGES := [
     ["Game data", "Game data", 0xE8F1, "", "FCO's own WoW: Forever database", PageGameData],
     ["Volume", "Volume", 0xE767, "", "Save your Windows volume mixer and switch with one click", PageVolume],
     ["Discord", "Discord", 0xE902, "", "Jump to your voice channels from FCO's title bar", PageDiscord]]
+if FileExist(A_ScriptDir "\Care.ahk")
+    SETTING_PAGES.InsertAt(2, ["Check-up", "Check-up", 0xE95E, "", "FCO checks itself and fixes what it can", (u) => CareCall("PageCheckup", u)]
+        , ["Backups", "Backups", 0xE81C, "", "Copies of everything that's yours, so nothing gets lost", (u) => CareCall("PageBackups", u)])
 if IsDev()                                         ; changing FCO itself: developer only
     SETTING_PAGES.Push(["Developer", "Developer", 0xE943, "DEVELOPER", "Developer key found on this PC", PageDeveloper])
 GUIDE_PAGES := [
@@ -2864,7 +2909,7 @@ OpenSettings(page := "General", px := "", py := "") {
     old := st.settings
     if old
         old.GetPos(&px, &py)
-    W := 660, H := 616, barH := 36
+    W := 660, H := 640, barH := 36
     ; Built completely while hidden and shown once at the end: no flash of all pages drawn on top of each other.
     sg := Gui("+AlwaysOnTop -Caption +ToolWindow +OwnDialogs", pages = GUIDE_PAGES ? "FCO Guide" : "FCO Settings")
     sg.BackColor := Hex6(Th().bg2), sg.MarginX := 0, sg.MarginY := 0
@@ -4891,6 +4936,7 @@ UpdateClose() {
 
 UpdateGo(new, url) {
     UpdateClose()
+    CareCall("CareBackup", "before update")
     ; The updater shows its own progress window (no console text).
     Run 'powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' DIR '\Update.ps1" -Url "' url '" -Version "' new '" -From "' FCO_VERSION '"', DIR, "Hide"
     SavePos()
@@ -5087,8 +5133,7 @@ SettingsTyping() {
 }
 
 SaveQuick() {
-    try FileDelete F.quick
-    FileAppend StrReplace(st.quickEdit.Value, "`r"), F.quick
+    SafeWrite(F.quick, StrReplace(st.quickEdit.Value, "`r"))
     Tip("Quick questions saved.")
 }
 
@@ -5114,8 +5159,9 @@ AskFeature() {
 }
 
 ResetSettings() {
-    if !AskYes("Put every setting back to how FCO came: colors, sizes, switches and your Discord links.`n`nYour profiles, quick questions, volume mixes and chat stay.", "Reset", "Cancel", true, "Reset all settings")
+    if !AskYes("Put every setting back to how FCO came: colors, sizes, switches and your Discord links.`n`nYour profiles, quick questions, volume mixes and chat stay. FCO makes a backup first (Settings > Backups).", "Reset", "Cancel", true, "Reset all settings")
         return
+    CareCall("CareBackup", "before reset")
     keepProf := S["Profile"]
     try FileDelete F.ini
     IniWrite 1, F.ini, "s", "FirstRunDone"
@@ -5299,6 +5345,8 @@ BotAnswer(q) {
         return {text: BotHelpText()}
     if RegExMatch(t, "^(detect|update|refresh) (my )?(character|profile|char|gear|toon)$")
         return {text: "In WoW, type ``/fco detect`` and click Yes. Your game UI reloads for a moment, then FCO updates your profile by itself."}
+    if (r := CareCall("CareAnswer", t))
+        return r
     if (r := BotDiscord(t))
         return r
     if (r := BotMixCmd(t))

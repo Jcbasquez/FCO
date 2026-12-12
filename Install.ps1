@@ -12,7 +12,7 @@ $ProgressPreference = 'SilentlyContinue'
 $src = $PSScriptRoot
 $ver = '0.0.0'
 try { if ((Get-Content (Join-Path $src 'FCO.ahk') -Raw) -match 'FCO_VERSION := "([\d.]+)"') { $ver = $Matches[1] } } catch { }
-$programFiles = 'FCO.ahk', 'GameData.ahk', 'ClaudeLive.ps1', 'live-prompt.txt', 'DataPack.ps1', 'Capture.ps1', 'wait-next.ps1', 'ClaudeHelper.ps1', 'SetupClaude.ps1', 'AdminSetup.ps1', 'CLAUDE.md', 'Uninstall.ps1',
+$programFiles = 'FCO.ahk', 'GameData.ahk', 'Care.ahk', 'ClaudeLive.ps1', 'live-prompt.txt', 'DataPack.ps1', 'Capture.ps1', 'wait-next.ps1', 'ClaudeHelper.ps1', 'SetupClaude.ps1', 'AdminSetup.ps1', 'CLAUDE.md', 'Uninstall.ps1',
     'README.txt', 'CHANGES.txt', 'LICENSE.txt', 'Update.ps1', 'Install.ps1', 'Install.cmd', 'Uninstall.cmd', 'game-notes.md'
 
 # ================================================================ what's on this PC
@@ -57,7 +57,7 @@ function Check-Pc {              # $null = fine, else why setup can't continue
     $os = [Environment]::OSVersion.Version
     if ([Environment]::OSVersion.Platform -ne 'Win32NT' -or $os.Major -lt 10) { return 'FCO needs Windows 10 or 11.' }
     if ($PSVersionTable.PSVersion.Major -lt 5) { return 'FCO needs Windows PowerShell 5.1 or newer.' }
-    foreach ($f in 'FCO.ahk', 'GameData.ahk', 'ClaudeLive.ps1', 'live-prompt.txt', 'DataPack.ps1', 'Capture.ps1', 'wait-next.ps1', 'ClaudeHelper.ps1', 'SetupClaude.ps1', 'AdminSetup.ps1', 'CLAUDE.md', 'Uninstall.ps1', 'addon\FCO\FCO.toc', 'addon\FCO\FCO.lua') {
+    foreach ($f in 'FCO.ahk', 'GameData.ahk', 'Care.ahk', 'ClaudeLive.ps1', 'live-prompt.txt', 'DataPack.ps1', 'Capture.ps1', 'wait-next.ps1', 'ClaudeHelper.ps1', 'SetupClaude.ps1', 'AdminSetup.ps1', 'CLAUDE.md', 'Uninstall.ps1', 'addon\FCO\FCO.toc', 'addon\FCO\FCO.lua') {
         if (-not (Test-Path (Join-Path $src $f))) { return "Some setup files are missing ($f).`nUnzip the whole FCO download first, then run Install.cmd again." }
     }
     $null

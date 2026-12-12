@@ -2,6 +2,21 @@ FOREVER CLAUDE OVERLAY - CHANGES
 Version numbers: X.Y.Z, each a single digit, counted like an odometer.
   Every release adds 1 to the last digit; 9 rolls over (1.9.9 -> 2.0.0).
 
+2.0.3  (December 12, 2026)
+  - Backups: once a day FCO copies everything that's yours (settings,
+    profiles, macros, quick questions, volume mixes, notes, chat). Go
+    back with one click, undo that too, or save a backup to a file for
+    another PC. Also made before an update and before "Reset all".
+  - Check-up (Settings, or type "check fco"): tests the program files,
+    your saved things, Claude, the game data, the WoW addon and your
+    character, with a button to fix what's wrong. "Copy report" makes a
+    text for whoever helps you, without personal things in it.
+  - A crash or power cut while saving can't empty your profile, chat or
+    quick questions any more. Files that did get damaged are brought
+    back from a backup when FCO starts.
+  - A damaged line in the settings file no longer causes errors: that
+    setting goes back to how FCO came.
+
 2.0.2  (December 12, 2026)
   - Find anything with Ctrl+K: in the message box, press Ctrl+K and type a
     few letters of a command, setting, saved macro, guide, profile or

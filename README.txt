@@ -1,6 +1,6 @@
 ====================================================================
   FOREVER CLAUDE OVERLAY (FCO)
-  Version 2.0.2   |   Created by JB on December 8, 2026
+  Version 2.0.3   |   Created by JB on December 8, 2026
   Proprietary software. All rights reserved (see LICENSE.txt).
 ====================================================================
 
@@ -275,6 +275,22 @@ without alt-tabbing out of the game.
   Character didn't arrive ... Make sure FCO is running, then /fco
                               detect again and click Yes.
   Wrong character in profile  Person icon > Auto-detect & update.
+
+
+--------------------------------------------------------------------
+  BACKUPS AND CHECK-UP
+--------------------------------------------------------------------
+
+  FCO backs up your settings, profiles, saved macros, quick questions,
+  volume mixes, game notes and chat once a day, when something changed.
+  Settings > Backups: go back to an earlier one, make one now, or save
+  one to a file and load it on another PC. Backups stay on your PC.
+  A file damaged by a crash or power cut is brought back by itself.
+
+  Something wrong with FCO? Settings > Check-up (or type "check fco")
+  tests every part and has a button to fix what it finds. "Copy report"
+  makes a text to send when you ask for help: your character, chat,
+  links and Windows name aren't in it.
 
 
 --------------------------------------------------------------------
