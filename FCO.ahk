@@ -21,7 +21,7 @@ if A_IsAdmin                                       ; let a normal (non-admin) st
     DllCall("ChangeWindowMessageFilterEx", "Ptr", A_ScriptHwnd, "UInt", 0x8123, "UInt", 1, "Ptr", 0)
 ; VERSION: X.Y.Z, each a single digit, counted like an odometer: every release adds 1 to Z; 9 rolls over (1.9.9 -> 2.0.0).
 ; This line is the only place the version lives (the installer and updater read it from here).
-FCO_VERSION := "1.9.9"
+FCO_VERSION := "2.0.0"
 FCO_REPO := "jcbasquez/FCO"                     ; GitHub repo that hosts the releases
 ; ============================================================================================
 ;  Forever Claude Overlay (FCO)  -  a Blizzard-style chat panel for talking to Claude in WoW.
@@ -690,6 +690,7 @@ ToInbox(full, shown := "") {
     loop 5 {                                       ; retry if the file is busy for a moment
         try {
             FileAppend FormatTime(, "HH:mm:ss") " | " prof full "`n", F.inbox
+            WakeHelper()
             break
         } catch {
             if (A_Index = 5)
@@ -713,7 +714,8 @@ SetWaiting(on) {
     if on
         SetGem("…", "E0C040"), SetTxt(statusTxt, "Sent. Click ✕ to cancel.")
     UpdateConn()
-    ShowHistory()
+    if (!on && st.livePos)                         ; a half-written answer is still showing
+        ShowHistory()
 }
 
 ; Cancel: background Claude is stopped for real (no usage wasted). A Claude window can't be stopped from
@@ -725,13 +727,13 @@ CancelWait() {
     st.waiting := false
     if HelperPid() {
         try FileAppend "", DIR "\cancel.flag"
+        WakeHelper()
         AddHist("Note", "Cancelled. Background Claude stopped that answer.")
     } else
         AddHist("Note", "Stopped waiting. (A Claude window can't be stopped from FCO: if its answer still comes, it shows here.)")
     st.quietNext := true
     SetGem("•", "B0A080"), SetTxt(statusTxt, "Cancelled. Type your next message.")
     UpdateConn()
-    ShowHistory()
 }
 
 UnlockLate() {
@@ -1658,20 +1660,37 @@ LoadHistory() {
 AddHist(who, text) {
     ts := S["Timestamps"] ? "[" FormatTime(, "HH:mm") "] " : ""
     mark := who = "You" ? "» " : who = "Note" ? "  · " : ""
-    st.histText .= (st.histText = "" ? "" : "`n") mark ts who ": " text "`n"
-    lines := StrSplit(st.histText, "`n")
-    keep := S["KeepLines"] + 0
-    if (lines.Length > keep) {
-        out := ""
-        loop keep
-            out .= lines[lines.Length - keep + A_Index] (A_Index < keep ? "`n" : "")
-        st.histText := out
-    }
+    was := Trim(st.histText, " `n`r")
+    new := (st.histText = "" ? "" : "`n") mark ts who ": " text "`n"
+    st.histText .= new
+    cut := TrimHist()
     try {
-        fh := FileOpen(F.hist, "w", "UTF-8")
-        fh.Write(st.histText), fh.Close()
+        if (cut || was = "" || !FileExist(F.hist)) {
+            fh := FileOpen(F.hist, "w", "UTF-8")
+            fh.Write(st.histText), fh.Close()
+        } else
+            FileAppend new, F.hist, "UTF-8"
     }
-    ShowHistory()
+    if (cut || was = "" || !st.HasOwnProp("chat"))
+        ShowHistory()
+    else {                                         ; only the new message is drawn: quick however long the chat is
+        DrawEnd(new), st.livePos := 0
+        SendMessage 0xB, 1, 0, hist
+        DllCall("InvalidateRect", "Ptr", hist.Hwnd, "Ptr", 0, "Int", 0)
+    }
+}
+
+; Old messages go once the chat is a quarter over Settings > Chat > lines to keep (not at every message, that would
+; mean a full redraw each time). The cut is always at the start of a message, never inside a macro.
+TrimHist() {
+    h := st.histText, keep := S["KeepLines"] + 0
+    StrReplace(h, "`n", "`n", , &n)
+    if (n <= keep * 1.25)
+        return false
+    p := InStr(h, "`n", , , -keep) + 1
+    q := RegExMatch(h, "m)^(?:» |  · )?(?:\[\d\d:\d\d\] )?(?:You|Claude|FCO|Note|Guide): ", , p)
+    st.histText := SubStr(h, q ? q : p)
+    return true
 }
 
 ; The chat is drawn as rich text: bold colored names, dim timestamps, roomy spacing,
@@ -1701,12 +1720,10 @@ SetRtf(rtf, how) {                                 ; how: 0 = replace the whole 
 ; redrawn, so it stays smooth however long the chat is. The finished answer replaces it through reply.txt.
 CheckLive() {
     static last := ""
-    if !FileExist(F.live) {
+    if (!st.waiting || !FileExist(F.live)) {
         last := ""
         return
     }
-    if !st.waiting
-        return
     try txt := FileRead(F.live, "UTF-8")
     catch
         return
@@ -1714,21 +1731,38 @@ CheckLive() {
         return
     last := txt
     txt := RegExReplace(txt, "s)\s*\[(mark|spot|note)\b[^\]]*(\]|$)")          ; tags are for FCO, not for reading
-    sel := Buffer(8)
-    SendMessage 0xB, 0, 0, hist                    ; WM_SETREDRAW off: no flicker
     if !st.livePos {
-        NumPut("Int", -1, "Int", -1, sel), SendMessage(0x437, 0, sel.Ptr, hist)
-        SendMessage 0x434, 0, sel.Ptr, hist        ; EM_EXGETSEL: where the chat ends now
-        st.livePos := Max(1, NumGet(sel, 0, "Int")), st.liveBoxes := st.codeBlocks.Length
+        st.livePos := ChatEnd(), st.livePar := LastLineEmpty() ? 1 : 2, st.liveBoxes := st.codeBlocks.Length
         st.liveTs := S["Timestamps"] ? "[" FormatTime(, "HH:mm") "] " : ""
     }
-    while (st.codeBlocks.Length > st.liveBoxes)
-        st.codeBlocks.Pop()
-    NumPut("Int", st.livePos, "Int", -1, sel), SendMessage(0x437, 0, sel.Ptr, hist)
-    SetRtf(ChatRtf(st.liveTs "Claude: " txt " ▌", true), 2)
-    SendMessage 0x115, 7, 0, hist
+    DrawEnd(st.liveTs "Claude: " txt " ▌")
     SendMessage 0xB, 1, 0, hist
     DllCall("InvalidateRect", "Ptr", hist.Hwnd, "Ptr", 0, "Int", 0)
+}
+ChatEnd() {
+    sel := Buffer(8), NumPut("Int", -1, "Int", -1, sel)
+    SendMessage(0x437, 0, sel.Ptr, hist), SendMessage(0x434, 0, sel.Ptr, hist)      ; EM_EXSETSEL, EM_EXGETSEL
+    return Max(1, NumGet(sel, 0, "Int"))
+}
+LastLineEmpty() => SendMessage(0xC1, ChatEnd(), 0, hist) = 0       ; EM_LINELENGTH
+; Draws text at the end of the chat, in place of the half-written answer if there is one.
+; Leaves drawing switched off (no flicker): the caller switches it on again.
+DrawEnd(text) {
+    SendMessage 0xB, 0, 0, hist                    ; WM_SETREDRAW off
+    if st.livePos
+        while (st.codeBlocks.Length > st.liveBoxes)
+            st.codeBlocks.Pop()
+    how := st.livePos ? st.livePar : LastLineEmpty() ? 1 : 2
+    sel := Buffer(8), NumPut("Int", st.livePos ? st.livePos : ChatEnd(), "Int", -1, sel)
+    SendMessage(0x437, 0, sel.Ptr, hist)
+    SetRtf(rtf := ChatRtf(text, how), 2)
+    if (SubStr(rtf, -6) = "\par }") {              ; that leaves an empty line at the end: take it away, but keep the spacing of the line before it
+        e := ChatEnd(), pf := Buffer(188, 0), NumPut("UInt", 188, pf)                  ; PARAFORMAT2
+        NumPut("Int", e - 1, "Int", e - 1, sel), SendMessage(0x437, 0, sel.Ptr, hist), SendMessage(0x43D, 0, pf.Ptr, hist)
+        NumPut("Int", e - 1, "Int", e, sel), SendMessage(0x437, 0, sel.Ptr, hist), SendMessage(0xC2, 0, StrPtr(""), hist)
+        ChatEnd(), SendMessage(0x447, 0, pf.Ptr, hist)
+    }
+    SendMessage 0x115, 7, 0, hist                  ; scroll to the newest message
 }
 
 ChatRtf(chatText, adding := false) {
@@ -1738,7 +1772,7 @@ ChatRtf(chatText, adding := false) {
     rtf := "{\rtf1\ansi\deff0{\fonttbl{\f0 " RtfEsc(c.font) ";}{\f1 Consolas;}{\f2 " ICONF ";}{\f3 Segoe UI;}}{\colortbl `;"
         . RtfCol(c.color) RtfCol(GOLD) RtfCol("E8926A") RtfCol(Mix(c.color, c.bg, 0.45)) RtfCol("A6D8FF") RtfCol(Mix("000000", c.bg, 0.55)) RtfCol("FFD866")
         . RtfCol(Mix(GOLD, c.bg, 0.30)) RtfCol(Mix(GOLD, Mix("000000", c.bg, 0.3), 0.10)) RtfCol("7FC8C0") RtfCol("C9A0FF") RtfCol("ECECEC") RtfCol("7BD88F") RtfCol("F2857A") "}"
-        . "\f0\fs" fs2 "\cf1 " (adding ? "\par " : "")          ; the answer being written starts on its own line
+        . "\f0\fs" fs2 "\cf1 " (adding = 2 ? "\par " : "")      ; 2 = the line above isn't empty, so start a new one
     ; Every ``` block is drawn as a "Copy window": a header strip with that label and a Copy link on the
     ; right, then the text (macros in editor colors), thin gold border.
     ; The Copy link's hidden address is fco:copy:N, so a click copies exactly block N (CopyBlock).
@@ -1771,6 +1805,10 @@ ChatRtf(chatText, adding := false) {
                 }
             }
             continue
+        }
+        if (code && RegExMatch(line, "^(?:» |  · )?\[\d\d:\d\d\] (?:You|Claude|FCO|Note|Guide): ")) {      ; a macro box that was never closed ends with its message
+            code := false, st.codeBlocks.Push(Join(cur))
+            rtf .= CardRow(true) "\pard\intbl\sb0\sa0\fs8 \cell\row \pard\fs" fs2 " "
         }
         if code {
             cur.Push(line)
@@ -4573,7 +4611,14 @@ Join(arr) {
     return out
 }
 
+WakeHelper() {                                     ; taps the live connection on the shoulder: it sleeps until something happens
+    if (h := DllCall("OpenEvent", "UInt", 2, "Int", 0, "Str", "Local\FCO-wake", "Ptr"))
+        DllCall("SetEvent", "Ptr", h), DllCall("CloseHandle", "Ptr", h)
+}
+
 LogError(err, mode) {
+    try if (FileGetSize(A_ScriptDir "\errors.log") > 300000)       ; never grows without end
+        FileMove A_ScriptDir "\errors.log", A_ScriptDir "\errors.old.log", true
     try FileAppend FormatTime(, "yyyy-MM-dd HH:mm:ss") " | v" FCO_VERSION " | " err.Message " | " err.What " | line " err.Line
         . " | " StrReplace(StrReplace(Trim(err.Stack, "`r`n "), "`r"), "`n", " <- ") "`n", A_ScriptDir "\errors.log"
     return 1                                       ; 1 = don't show the error box

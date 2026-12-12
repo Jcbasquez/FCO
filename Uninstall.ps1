@@ -11,7 +11,7 @@ $info = $null; try { $info = Get-Content (Join-Path $dir 'install.json') -Raw | 
 
 # What FCO puts in its folder. Program files always go; "your data" goes unless you keep it.
 $progFiles = 'FCO.ahk', 'GameData.ahk', 'ClaudeLive.ps1', 'live-prompt.txt', 'DataPack.ps1', 'data', 'live.txt', 'FCO.exe', 'Capture.ps1', 'wait-next.ps1', 'ClaudeHelper.ps1', 'SetupClaude.ps1', 'AdminSetup.ps1', 'CLAUDE.md', 'README.txt', 'CHANGES.txt', 'LICENSE.txt',
-    'Update.ps1', 'Install.ps1', 'Install.cmd', 'Uninstall.cmd', 'install.json', 'errors.log', 'focus.png',
+    'Update.ps1', 'Install.ps1', 'Install.cmd', 'Uninstall.cmd', 'install.json', 'errors.log', 'errors.old.log', 'focus.png',
     'focus.png.rect', 'focus.txt', 'screen.png', 'screen.png.rect', 'screen.jpg', 'screen.jpg.rect', 'cancel.flag', 'watch.jpg', 'status.txt', 'reply.txt', 'inbox.txt', 'listening.flag', '.claude', 'helper.pid', 'helper.log', 'autoclaude.setup', '.seen-inbox', '.seen-shots'
 $userData = 'profiles', 'history.txt', 'history.txt.cleared', 'settings.ini', 'position.ini', 'quick-prompts.txt', 'game-notes.md', 'mixes.ini',
     'bot-answers.txt', 'saved-macros.txt', 'bot-stats.ini'

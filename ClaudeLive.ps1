@@ -1,5 +1,5 @@
 ﻿# FCO live connection. One hidden Claude stays open for as long as FCO runs:
-#   FCO -> inbox.txt -> here -> Claude's input      (picked up within about 50 ms)
+#   FCO -> inbox.txt -> here -> Claude's input      (FCO wakes this up, so it starts at once)
 #   Claude's words -> live.txt -> FCO               (shown while Claude writes them)
 #   the finished answer -> reply.txt + status.txt   (same files as before, so everything else keeps working)
 # Saves usage: a short prompt of its own (live-prompt.txt) instead of Claude Code's big one, only 3 tools, pictures
@@ -23,7 +23,7 @@ function Put($file, $text) {                      # FCO may be reading it at tha
     for ($i = 0; $i -lt 10; $i++) { try { [IO.File]::WriteAllText($file, $text, $utf8); return } catch { Start-Sleep -Milliseconds 15 } }
 }
 function Say($text, $state, $summary) { Put $status "$state`n$summary"; Put $reply $text; Remove-Item $live -ErrorAction SilentlyContinue }
-function FcoRunning { $NoFcoCheck -or [bool](Get-Process FCO -ErrorAction SilentlyContinue) }
+function FcoRunning { $NoFcoCheck -or ([Diagnostics.Process]::GetProcessesByName('FCO').Length -gt 0) }
 function Setting($k, $def) {
     try { if ([IO.File]::ReadAllText((P 'settings.ini')) -match "(?m)^$k=(.*?)\s*$") { return $matches[1] } } catch { }
     $def
@@ -61,7 +61,7 @@ if ([int]::TryParse((Get-Content $seen -ErrorAction SilentlyContinue | Select-Ob
     }
 }
 function NewMessages {
-    $len = (Get-Item $inbox -ErrorAction SilentlyContinue).Length
+    $len = 0; try { $len = [IO.FileInfo]::new($inbox).Length } catch { }
     if ($len -lt $script:pos) { $script:pos = 0 }                # the inbox was reset
     if ($len -le $script:pos) { return @() }
     try {
@@ -213,11 +213,13 @@ function Handle($line) {
 # ---- main loop
 Log "Live connection started. Claude Code: $claude"
 StartClaude                                                      # warm and waiting before the first question
-$gone = 0; $tick = 0; $shownAt = Get-Date
+$gone = 0; $shownAt = Get-Date; $clock = [Diagnostics.Stopwatch]::StartNew(); $nextFlag = 0; $nextCheck = 0
+# Sleeps until FCO sent something (the wake event) or Claude wrote something; looks by itself once a second in case a wake-up got lost.
+$wake = New-Object Threading.EventWaitHandle $false, 'AutoReset', 'Local\FCO-wake'
 while ($true) {
-    if (($tick % 40) -eq 0) { try { [IO.File]::WriteAllText($flag, '') } catch { } }
-    if (($tick % 160) -eq 0) { if (FcoRunning) { $gone = 0 } elseif (++$gone -ge 2) { break } }
-    $tick++
+    $now = $clock.ElapsedMilliseconds
+    if ($now -ge $nextFlag) { $nextFlag = $now + 3000; try { [IO.File]::WriteAllText($flag, '') } catch { } }
+    if ($now -ge $nextCheck) { $nextCheck = $now + 8000; if (FcoRunning) { $gone = 0 } elseif (++$gone -ge 2) { break } }
     $new = @(NewMessages)
     if ($new.Count) { Ask $new }
     if ($script:busy -and (Test-Path $cancel)) {
@@ -250,7 +252,9 @@ while ($true) {
         Log 'No answer after 5 minutes: restarted Claude.'; StopClaude; $script:busy = $false
         Say "That took over 5 minutes, so FCO stopped it. Try again, or ask a smaller question." 'need' 'Took too long'
     }
-    Start-Sleep -Milliseconds $(if ($script:busy) { 25 } else { 50 })
+    $ms = 1000
+    if ($script:busy -and -not $script:cancelled -and $script:text -ne $script:shown) { $ms = [int][Math]::Max(1, 90 - ((Get-Date) - $shownAt).TotalMilliseconds) }
+    if ($script:read) { [void][Threading.WaitHandle]::WaitAny([Threading.WaitHandle[]]@($wake, ([IAsyncResult]$script:read).AsyncWaitHandle), $ms) } else { [void]$wake.WaitOne($ms) }
 }
 StopClaude
 Log 'FCO closed: live connection stopped.'
