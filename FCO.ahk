@@ -21,7 +21,7 @@ if A_IsAdmin                                       ; let a normal (non-admin) st
     DllCall("ChangeWindowMessageFilterEx", "Ptr", A_ScriptHwnd, "UInt", 0x8123, "UInt", 1, "Ptr", 0)
 ; VERSION: X.Y.Z, each a single digit, counted like an odometer: every release adds 1 to Z; 9 rolls over (1.9.9 -> 2.0.0).
 ; This line is the only place the version lives (the installer and updater read it from here).
-FCO_VERSION := "1.9.7"
+FCO_VERSION := "1.9.8"
 FCO_REPO := "jcbasquez/FCO"                     ; GitHub repo that hosts the releases
 ; ============================================================================================
 ;  Forever Claude Overlay (FCO)  -  a Blizzard-style chat panel for talking to Claude in WoW.
@@ -1872,12 +1872,20 @@ ChatLink(wp, lp, *) {                              ; click a link in the chat = 
     o := A_PtrSize * 3
     if (NumGet(lp, o, "UInt") != 0x202)            ; only on mouse-up
         return
-    a := NumGet(lp, o + A_PtrSize * 3, "Int"), b := NumGet(lp, o + A_PtrSize * 3 + 4, "Int")
+    ; Windows packs this structure to 4 bytes: message (4), wParam, lParam, then where the link starts and ends
+    a := NumGet(lp, o + 4 + A_PtrSize * 2, "Int"), b := NumGet(lp, o + 8 + A_PtrSize * 2, "Int")
     if (a < 0 || b <= a)                           ; links inside a table can report an odd range
         a := Max(0, a), b := a + 80
     txt := Buffer((b - a + 2) * 2, 0), tr := Buffer(16, 0)
     NumPut("Int", a, "Int", b, tr), NumPut("Ptr", txt.Ptr, tr, 8)
     SendMessage 0x44B, 0, tr.Ptr, hist             ; EM_GETTEXTRANGE
+    if RegExMatch(StrGet(txt), "i)^(https?://|www\.)\S+", &um) {       ; a web address: open it in the browser
+        u := RTrim(um[0], ".,;:!?)>]'`"")
+        try OpenUrl(InStr(u, "www.") = 1 ? "https://" u : u)
+        catch
+            Tip("Couldn't open your browser for that link.")
+        return
+    }
     if RegExMatch(StrGet(txt), "fco:act:([A-Za-z0-9%:_.\-]+)", &am)    ; a helper link ("Ask Claude anyway", ...)
         return BotAction(am[1])
     if ((act := BotLinkAt(a)) != "")
@@ -1886,7 +1894,6 @@ ChatLink(wp, lp, *) {                              ; click a link in the chat = 
         return
     if InStr(StrGet(txt), "fco:copy") || InStr(StrGet(txt), Chr(0xE8C8))   ; a code box's Copy link
         return CopyBlock(a)
-    try OpenUrl(StrGet(txt))
 }
 
 ; The Copy link at chat position a: which box? Its hidden address (fco:copy:N) sits just before or at a.

@@ -2,6 +2,10 @@ FOREVER CLAUDE OVERLAY - CHANGES
 Version numbers: X.Y.Z, each a single digit, counted like an odometer.
   Every release adds 1 to the last digit; 9 rolls over (1.9.9 -> 2.0.0).
 
+1.9.8  (December 11, 2026)
+  - Fixed: tapping a web link in the chat did nothing. It now opens in
+    your browser.
+
 1.9.7  (December 11, 2026)
   - Live connection: FCO keeps one Claude open and shows the answer while
     Claude writes it. The first words usually come in a second or two
