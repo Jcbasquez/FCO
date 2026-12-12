@@ -1,7 +1,7 @@
 # Gets Claude Code ready for FCO's background Claude (auto-Claude):
 #   1) installs Claude Code if it's missing (the official installer from claude.ai)
 #   2) opens it once in the FCO folder so you can log in and trust the folder.
-# Run from FCO: Settings > Claude > SET UP CLAUDE (the FCO installer can run it too).
+# Run from FCO: Settings > Claude > Set up Claude (the FCO installer can run it too).
 param([switch]$FromInstaller)
 $Host.UI.RawUI.WindowTitle = 'FCO - Set up Claude'
 $d = $PSScriptRoot
@@ -43,5 +43,5 @@ Push-Location $d
 try { & $claude } finally { Pop-Location }
 Say ''
 if (Test-Path (Join-Path $env:USERPROFILE '.claude\.credentials.json')) { Say 'Logged in. FCO can now start Claude in the background.' Green }
-else { Say 'Not logged in yet? Run this again (FCO: Settings > Claude > SET UP CLAUDE).' DarkYellow }
+else { Say 'Not logged in yet? Run this again (FCO: Settings > Claude > Set up Claude).' DarkYellow }
 Done 0

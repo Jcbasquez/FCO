@@ -42,7 +42,7 @@ $claude = Join-Path $env:USERPROFILE '.local\bin\claude.exe'
 if (-not (Test-Path $claude)) { $claude = (Get-Command claude -ErrorAction SilentlyContinue).Source }
 if (-not $claude) {
     Log 'Claude Code not found.'
-    Say "Background Claude couldn't start: Claude Code isn't installed.`nIn FCO: Settings > Claude > **SET UP CLAUDE**." 'need' 'Claude Code is not installed'
+    Say "Background Claude couldn't start: Claude Code isn't installed.`nIn FCO: Settings > Claude > **Set up Claude**." 'need' 'Claude Code is not installed'
     Remove-Item $pidFile -ErrorAction SilentlyContinue
     exit 1
 }
@@ -152,7 +152,7 @@ function Answer($msg) {
         if ($code -eq 0 -and $o.Trim()) { Say $o.Trim() 'done' 'Answered' }
         else {
             if ($txt.Length -gt 500) { $txt = $txt.Substring(0, 500) + '...' }
-            $hint = if ($txt -match '(?i)log ?in|authenticat|api key|credential') { "`nIn FCO: Settings > Claude > **SET UP CLAUDE** to log in." } else { '' }
+            $hint = if ($txt -match '(?i)log ?in|authenticat|api key|credential') { "`nIn FCO: Settings > Claude > **Set up Claude** to log in." } else { '' }
             Say ("Background Claude couldn't answer." + $(if ($txt) { "`n$txt" } else { '' }) + $hint) 'need' 'Claude could not answer'
         }
     }

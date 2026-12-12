@@ -44,7 +44,7 @@ $claude = Join-Path $env:USERPROFILE '.local\bin\claude.exe'
 if (-not (Test-Path $claude)) { $claude = (Get-Command claude.exe -ErrorAction SilentlyContinue).Source }
 if (-not $claude) {
     Log 'Claude Code not found.'
-    Say "Claude couldn't start: Claude Code isn't installed.`nIn FCO: Settings > Claude > **SET UP CLAUDE**." 'need' 'Claude Code is not installed'
+    Say "Claude couldn't start: Claude Code isn't installed.`nIn FCO: Settings > Claude > **Set up Claude**." 'need' 'Claude Code is not installed'
     Remove-Item $pidFile -ErrorAction SilentlyContinue; exit 1
 }
 
@@ -199,7 +199,7 @@ function Handle($line) {
         if ($script:cancelled) { $script:cancelled = $false; Remove-Item $live -ErrorAction SilentlyContinue; return }
         $t = if ($e.result) { [string]$e.result } else { $script:text }
         if ($e.is_error -or -not $t.Trim()) {
-            $hint = if ($t -match '(?i)log ?in|authenticat|api key|credential') { "`nIn FCO: Settings > Claude > **SET UP CLAUDE** to log in." } else { '' }
+            $hint = if ($t -match '(?i)log ?in|authenticat|api key|credential') { "`nIn FCO: Settings > Claude > **Set up Claude** to log in." } else { '' }
             Log "Problem: $t"; Say ("Claude couldn't answer." + $(if ($t.Trim()) { "`n$t" }) + $hint) 'need' 'Claude could not answer'
             return
         }
@@ -244,7 +244,7 @@ while ($true) {
         $script:p = $null
         if ($script:busy) {
             $script:busy = $false
-            $hint = if ($err -match '(?i)log ?in|authenticat|credential') { "`nIn FCO: Settings > Claude > **SET UP CLAUDE** to log in." } else { '' }
+            $hint = if ($err -match '(?i)log ?in|authenticat|credential') { "`nIn FCO: Settings > Claude > **Set up Claude** to log in." } else { '' }
             Say "Claude stopped before it could answer. Send that again.$hint" 'need' 'Claude stopped'
         }
     }

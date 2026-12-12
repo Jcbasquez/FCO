@@ -1,6 +1,6 @@
 ====================================================================
   FOREVER CLAUDE OVERLAY (FCO)
-  Version 2.0.0   |   Created by JB on December 8, 2026
+  Version 2.0.1   |   Created by JB on December 8, 2026
   Proprietary software. All rights reserved (see LICENSE.txt).
 ====================================================================
 
@@ -22,7 +22,7 @@ without alt-tabbing out of the game.
 2. START CLAUDE
    FCO is the window you type in. Claude Code is the part that
    answers the harder questions.
-   - Settings > Claude > SET UP CLAUDE installs it and signs you in
+   - Settings > Claude > Set up Claude installs it and signs you in
      (once).
    - Tick "Keep Claude connected while FCO runs" (the installer asks
      too). FCO then keeps a hidden Claude ready, and you see the
@@ -152,15 +152,15 @@ without alt-tabbing out of the game.
 --------------------------------------------------------------------
 
   General ..... Show / hide key, open behavior, only show over WoW
-  Look ........ Theme (Horde, Alliance, Neutral, Arcane, Custom),
-                size, panel width, photo library size, opacity
-  Text ........ "Universal Terminal Content Window Mode" (ON by
-                default): easy-to-read text whatever theme you
-                pick. Choose any font on your PC, size and colors.
-  Theme ....... Click any color to change it (a built-in theme is
+  Appearance .. Theme gallery (Horde, Alliance, Neutral, Arcane,
+                Custom), size, panel width, photo library size, opacity
+  Text ........ Easy-reading text (ON by default): a calm font
+                whatever theme you pick. Choose any font on your
+                PC, size and colors.
+  Colors ...... Click any color to change it (a built-in theme is
                 copied into a Custom one first). Change every color
                 and the title font.
-  Colors ...... FCO's own color picker: hue wheel + brightness bar,
+                FCO's own color picker: hue wheel + brightness bar,
                 WoW's exact colors one click away (item quality,
                 classes, chat, health/power bars, quest levels,
                 factions), your recent colors, a color code box and
@@ -175,9 +175,9 @@ without alt-tabbing out of the game.
   Volume ...... Up to 5 volume mixes (see VOLUME MIXES below)
   Game data ... FCO's own database on/off, update now
   Claude ...... Keep Claude connected, live answers on/off, Claude
-                model, how hard Claude thinks. SET UP CLAUDE installs Claude Code and logs
-                you in if needed. START NOW / STOP. FCO helper on/off,
-                cheaper Claude model for simple questions on/off.
+                model, how hard Claude thinks. Set up Claude installs
+                Claude Code and logs you in if needed. Start / Stop.
+                FCO's own answers on/off.
   Discord ..... Your 2 quick-join channels (see GOOD TO KNOW)
 
 
@@ -189,7 +189,7 @@ without alt-tabbing out of the game.
   every app, like WoW, Discord, Spotify) into one of 5 slots, and name
   it, e.g. Game Mix or Discord Call. To switch:
   - type  [V1]  or  [Game Mix]  in FCO's message box and press Enter
-  - or Quick actions > Volume mixes, or USE in Settings > Volume
+  - or Quick actions > Volume mixes, or Use in Settings > Volume
   FCO does this itself: it costs no Claude usage. Apps that aren't
   open are skipped. Hover a mix name in Settings to see its levels.
 

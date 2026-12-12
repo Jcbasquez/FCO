@@ -145,7 +145,7 @@ function Invoke-Install($o) {
         $env:Path += ";$env:USERPROFILE\.local\bin"
         $claude = Find-Claude
         if ($claude) { Report 0.7 'Claude Code installed' 'ok' }
-        else { $warn += 'Claude Code did not install. Get it later from claude.com/claude-code (FCO: Settings > Claude > SET UP CLAUDE).' }
+        else { $warn += 'Claude Code did not install. Get it later from claude.com/claude-code (FCO: Settings > Claude > Set up Claude).' }
     }
     $pc.claude = $claude
 

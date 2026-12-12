@@ -2,6 +2,20 @@ FOREVER CLAUDE OVERLAY - CHANGES
 Version numbers: X.Y.Z, each a single digit, counted like an odometer.
   Every release adds 1 to the last digit; 9 rolls over (1.9.9 -> 2.0.0).
 
+2.0.1  (December 12, 2026)
+  - New Settings window: grouped pages with icons, real on/off switches,
+    short explanations, and a theme gallery that shows how each theme
+    looks. It also opens faster.
+  - The guide (More > How FCO works) is a real window now, with every
+    button explained next to its icon.
+  - Questions and messages use FCO's own look instead of white Windows
+    boxes. For anything that can't be undone, Enter means "no".
+  - Dark menus, and the color picker, photo library and update window
+    match the new look.
+  - Fixed: "Reset all" wiped every setting without asking first.
+  - Fixed: the welcome message pointed to a "?" icon that was gone.
+  - Clear chat in Settings can be undone now, like the one in the menu.
+
 2.0.0  (December 12, 2026)
   - Faster chat: a new message only draws itself instead of the whole chat
     again. FCO used to freeze for about 0.1 to 0.3 seconds at every
