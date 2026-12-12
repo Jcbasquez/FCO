@@ -2,6 +2,22 @@ FOREVER CLAUDE OVERLAY - CHANGES
 Version numbers: X.Y.Z, each a single digit, counted like an odometer.
   Every release adds 1 to the last digit; 9 rolls over (1.9.9 -> 2.0.0).
 
+2.0.2  (December 12, 2026)
+  - Find anything with Ctrl+K: in the message box, press Ctrl+K and type a
+    few letters of a command, setting, saved macro, guide, profile or
+    volume mix, then Enter. What you use often comes first. A question
+    can be asked from there too.
+  - Press the up arrow in the message box for your earlier messages. It
+    also brings back a message you dropped with Esc.
+  - While Claude works, Send turns into a Stop button. Start typing and
+    it's Send again.
+  - New first screen: examples that fit your character, and for each one
+    whether FCO answers it at once or Claude does.
+  - Buttons light up as a whole under the mouse, icons are sharper, names
+    under the tools are bigger, and each answer sits closer to its
+    question. Hints wait half a second instead of popping up at once.
+  - Settings opens faster.
+
 2.0.1  (December 12, 2026)
   - New Settings window: grouped pages with icons, real on/off switches,
     short explanations, and a theme gallery that shows how each theme
