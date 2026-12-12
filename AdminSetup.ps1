@@ -12,7 +12,7 @@ try {
         exit 0
     }
     $exe = Join-Path $PSScriptRoot 'FCO.exe'
-    $action = New-ScheduledTaskAction -Execute $exe -Argument '--fromtask' -WorkingDirectory $PSScriptRoot
+    $action = New-ScheduledTaskAction -Execute $exe -Argument '"FCO.ahk" --fromtask' -WorkingDirectory $PSScriptRoot
     $who = [Security.Principal.WindowsIdentity]::GetCurrent().Name
     $principal = New-ScheduledTaskPrincipal -UserId $who -LogonType Interactive -RunLevel Highest
     # no time limit (default would stop FCO after 3 days), normal priority (default is below normal), runs on battery

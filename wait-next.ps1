@@ -5,6 +5,11 @@
 $ErrorActionPreference = 'SilentlyContinue'
 $d = $PSScriptRoot
 $inbox = Join-Path $d 'inbox.txt'; $seen = Join-Path $d '.seen-inbox'; $flag = Join-Path $d 'listening.flag'
+$ini = try { [IO.File]::ReadAllText((Join-Path $d 'settings.ini')) } catch { '' }
+if ($ini -match '(?m)^AutoClaude=1' -and $ini -notmatch '(?m)^LiveClaude=0' -and (Test-Path (Join-Path $d 'ClaudeLive.ps1'))) {
+    'FCO LIVE CONNECTION IS ON: FCO talks to its own hidden Claude, so this window has nothing to listen for. Do not start wait-next.ps1 again. You can be used normally.'
+    exit 0
+}
 if (-not (Test-Path $inbox)) { [IO.File]::WriteAllText($inbox, '') }
 function Count-Lines { try { @([IO.File]::ReadAllLines($inbox)).Count } catch { -1 } }
 if (-not (Test-Path $seen)) { Set-Content $seen (Count-Lines) }

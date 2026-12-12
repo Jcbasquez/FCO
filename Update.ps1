@@ -186,9 +186,10 @@ try {
 
     $state.copying = $true
     Step 0.86 'Installing the new version...' 'Your settings, profiles and chat stay as they are.'
-    foreach ($f in 'FCO.ahk', 'Capture.ps1', 'wait-next.ps1', 'ClaudeHelper.ps1', 'SetupClaude.ps1', 'AdminSetup.ps1', 'CLAUDE.md', 'Uninstall.ps1', 'README.txt', 'CHANGES.txt', 'LICENSE.txt', 'Update.ps1', 'Install.ps1', 'Install.cmd', 'Uninstall.cmd') {
-        if (Test-Path "$src\$f") { Copy-Item "$src\$f" $dir -Force }
-    }
+    # everything the release brings (so new files in later versions arrive too), never the player's own files
+    $mine = 'game-notes.md', 'settings.ini', 'install.json', 'history.txt'
+    Get-ChildItem $src -File | Where-Object { $_.Extension -in '.ahk', '.ps1', '.txt', '.cmd', '.md' -and $_.Name -notin $mine } |
+        ForEach-Object { Copy-Item $_.FullName $dir -Force }
     if (Test-Path "$src\.claude") { Copy-Item "$src\.claude" $dir -Recurse -Force }
     Get-ChildItem $dir -File | Unblock-File
 

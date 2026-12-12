@@ -2,6 +2,49 @@ FOREVER CLAUDE OVERLAY - CHANGES
 Version numbers: X.Y.Z, each a single digit, counted like an odometer.
   Every release adds 1 to the last digit; 9 rolls over (1.9.9 -> 2.0.0).
 
+1.9.7  (December 11, 2026)
+  - Live connection: FCO keeps one Claude open and shows the answer while
+    Claude writes it. The first words usually come in a second or two
+    (longer when it has to search the web first), and you can add to or cancel a question at any
+    time. It also sends far less along with each message, so it uses less
+    of your Claude plan. Settings > Claude.
+  - Game data: FCO has its own WoW: Forever database (items, drops,
+    vendors, quests, NPCs, spells, map spots). It answers those questions
+    by itself, instantly, and gives Claude the facts for harder ones.
+    Small typos are fine. Settings > Game data. Data: ForeverDB (GPL-3.0).
+  - New look: calmer panel, bigger chat, names under the tools, Send inside
+    the message box, and the less-used buttons in one "more" menu.
+  - Fixed: your character profile lost its gear, stats and gold after
+    logging out. The addon (1.2.0) now saves them while you play.
+  - Fixed: "always start as administrator" stopped FCO from starting.
+
+1.9.6  (December 10, 2026)
+  - New video highlighter (video camera, right next to the highlighter, in
+    its own color for each theme): type your question, click it and drag
+    a box. FCO watches it for 8 seconds and sends your question with the
+    clip by itself. Claude gets the 8 frames side by side in one picture,
+    so it sees what changed (cooldowns, buffs, timers, a mob moving).
+    Esc doesn't stop it (in WoW, Esc closes windows), and if a watch ever
+    fails, the chat says why.
+  - The Copy button is gone: every macro already has its own Copy window,
+    and right-click FCO > Copy Claude's last answer still copies a whole
+    answer.
+  - New color picker, made for FCO (replaces the old Windows one): a hue
+    wheel with a brightness bar, WoW's exact colors as one-click choices
+    (item quality, classes, chat, health/power bars, quest levels,
+    factions), your 14 most recent colors, a color code box and an
+    eyedropper (click anything on your screen to take its color). Colors
+    preview live on FCO while you pick; Cancel puts them back.
+  - Customizing is simpler: click any theme color and FCO copies your
+    theme into a Custom one by itself, so the CUSTOMIZE CURRENT THEME
+    button is gone, and the color boxes show the colors you actually see.
+  - Chat tabs (WoW addon 1.1.0, type /fco chat, no popup): General keeps
+    everything normal (Say, Party, Raid, Guild, whispers, NPCs, system,
+    loot, XP, rep, the General and LocalDefense channels), Combat Log,
+    Whispers, and Trade & LFG (Trade, LookingForGroup, Services, World,
+    GuildRecruitment). The Local, Party and Loot tabs are gone. Other
+    players' "X creates ..." crafting spam is hidden in every tab.
+
 1.9.5  (December 10, 2026)
   Core fixes (the main loop: ask, get a fast, correct answer):
   - Pressing Enter no longer freezes FCO for about a second: screen photos

@@ -3,7 +3,7 @@
 -- So: /fco detect builds a full character report, saves it and reloads the UI; the overlay on your PC
 -- sees the saved file change and imports it. Every logout / reload also refreshes it automatically.
 --   /fco detect     send your character to FCO (UI reloads for a few seconds)
---   /fco chat       split your chat into tabs (asks first)
+--   /fco chat       set up chat tabs: General | Combat Log | Whispers | Trade & LFG
 --   /fco            help
 FCODB = FCODB or {}
 
@@ -313,11 +313,14 @@ local function BuildReport()
 end
 
 -- Saves the report. The overlay reads it from SavedVariables after the next reload / logout.
-local function Save(manual)
+-- At logout WoW has already unloaded your character (health, gear and gold read as 0), so the report is
+-- made while you play, whenever something changed and you're out of combat. Logout only writes it to disk.
+local dirty = false
+local function Save()
+  if (UnitHealthMax("player") or 0) <= 1 then return false end      -- not loaded (yet / any more)
   local ok, text = pcall(BuildReport)
-  if ok and text then
-    FCODB.char, FCODB.charTime, FCODB.charManual = text, time(), manual and true or false
-  end
+  if ok and text then FCODB.char, FCODB.charTime, dirty = text, time(), false; return true end
+  return false
 end
 
 local ev = CreateFrame("Frame")
@@ -325,9 +328,14 @@ ev:RegisterEvent("PLAYER_LOGOUT")          -- also fires on /reload: keeps FCO's
 ev:RegisterEvent("PLAYER_ENTERING_WORLD")
 ev:SetScript("OnEvent", function(_, e)
   if e == "PLAYER_LOGOUT" then
-    Save(FCODB.pending)
+    Save()                                     -- a /reload can still read everything; a real logout keeps the last report
+    FCODB.charManual = FCODB.pending and true or false
+    return
+  elseif e ~= "PLAYER_ENTERING_WORLD" then
+    dirty = true
     return
   end
+  if C_Timer and C_Timer.After then C_Timer.After(5, Save) else dirty = true end
   -- game sound keeps playing while you type in FCO (WoW mutes itself when another window is active)
   if GetCVar and GetCVar("Sound_EnableSoundWhenGameIsInBackground") ~= "1" then
     try(SetCVar, "Sound_EnableSoundWhenGameIsInBackground", "1")
@@ -339,96 +347,100 @@ ev:SetScript("OnEvent", function(_, e)
   end
 end)
 
+for _, e in ipairs({ "PLAYER_EQUIPMENT_CHANGED", "PLAYER_LEVEL_UP", "PLAYER_MONEY", "BAG_UPDATE_DELAYED", "ZONE_CHANGED_NEW_AREA",
+  "PLAYER_TALENT_UPDATE", "CHARACTER_POINTS_CHANGED", "SPELLS_CHANGED", "UPDATE_MACROS", "QUEST_LOG_UPDATE", "UPDATE_FACTION" }) do
+  pcall(ev.RegisterEvent, ev, e)               -- an event this game version doesn't have is skipped
+end
+if C_Timer and C_Timer.NewTicker then
+  C_Timer.NewTicker(30, function() if dirty and not InCombatLockdown() then Save() end end)
+end
+
 StaticPopupDialogs["FCO_DETECT"] = {
   text = "FCO: send your character to Claude?\n\nYour game UI reloads for a few seconds (that's how WoW lets addons save data). Forever Claude Overlay must be running on your PC.",
   button1 = YES or "Yes", button2 = NO or "No",
-  OnAccept = function() FCODB.pending = true; ReloadUI() end,
+  OnAccept = function() Save(); FCODB.pending = true; ReloadUI() end,
   timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
 }
 
 ---------------------------------------------------------------------------------------------
--- Chat tabs:  General (everything but Trade) | Combat Log | Channels (/1 /2 /3) | Local |
---             Party | Whispers | Loot (only YOUR loot, crafting, gathering, money, xp, skills)
+-- Chat tabs (/fco chat):  General | Combat Log | Whispers | Trade & LFG
+--   General     = everything normal: Say, Yell, emotes, Party, Raid, Guild, Officer, whispers, NPCs
+--                 and bosses, system, loot and rolls, money, XP, rep, skill-ups, the General and
+--                 LocalDefense channels. Only the spam is left out (below).
+--   Combat Log  = unchanged.
+--   Whispers    = a copy of your whispers, so you never lose one in the scroll.
+--   Trade & LFG = the busy public channels: Trade, LookingForGroup, Services, World, GuildRecruitment.
+-- Other players' "X creates ..." crafting lines are hidden in every tab.
 ---------------------------------------------------------------------------------------------
-local LOCAL = { "SAY", "YELL", "EMOTE", "TEXT_EMOTE" }
-local PARTY = { "PARTY", "PARTY_LEADER", "RAID", "RAID_LEADER", "RAID_WARNING", "INSTANCE_CHAT", "INSTANCE_CHAT_LEADER" }
-local WHISPER = { "WHISPER", "BN_WHISPER", "IGNORED" }
-local LOOT = { "LOOT", "MONEY", "CURRENCY", "SKILL", "TRADESKILLS", "OPENING", "COMBAT_XP_GAIN", "COMBAT_HONOR_GAIN",
-  "COMBAT_FACTION_CHANGE", "COMBAT_MISC_INFO", "PET_INFO" }
+local CHAT_VERSION = 3
+local GENERAL = { "SAY", "YELL", "EMOTE", "TEXT_EMOTE", "PARTY", "PARTY_LEADER", "RAID", "RAID_LEADER", "RAID_WARNING",
+  "INSTANCE_CHAT", "INSTANCE_CHAT_LEADER", "GUILD", "OFFICER", "WHISPER", "BN_WHISPER", "SYSTEM", "ERRORS", "IGNORED",
+  "AFK", "DND", "MONSTER_SAY", "MONSTER_YELL", "MONSTER_EMOTE", "MONSTER_WHISPER", "MONSTER_BOSS_EMOTE",
+  "MONSTER_BOSS_WHISPER", "RAID_BOSS_EMOTE", "RAID_BOSS_WHISPER", "BG_HORDE", "BG_ALLIANCE", "BG_NEUTRAL",
+  "ACHIEVEMENT", "GUILD_ACHIEVEMENT", "LOOT", "MONEY", "CURRENCY", "SKILL", "TRADESKILLS", "OPENING",
+  "COMBAT_XP_GAIN", "COMBAT_HONOR_GAIN", "COMBAT_FACTION_CHANGE", "COMBAT_MISC_INFO", "PET_INFO", "CHANNEL" }
+local WHISPER = { "WHISPER", "BN_WHISPER" }
+local function IsBusy(c)                       -- the spammy public channels
+  c = c:lower()
+  return c:find("trade") or c:find("lookingforgroup") or c:find("^lfg") or c:find("services")
+    or c == "world" or c:find("guildrecruitment")
+end
 
 local function Groups(frame, list) for _, gname in ipairs(list) do try(ChatFrame_AddMessageGroup, frame, gname) end end
+local function Clear(f) try(ChatFrame_RemoveAllMessageGroups, f); try(ChatFrame_RemoveAllChannels, f) end
 
 local function NewTab(name)
   local f = try(FCF_OpenNewWindow, name)
-  if f then try(ChatFrame_RemoveAllMessageGroups, f); try(ChatFrame_RemoveAllChannels, f) end
+  if f then Clear(f) end
   return f
 end
 
+local function Channels()                      -- the channels you're in, by their short name ("General", "Trade")
+  local list = {}
+  for i = 1, 10 do
+    local id, cname = GetChannelName(i)
+    if id and id > 0 and cname then list[#list + 1] = cname:match("^(.-)%s+%-%s") or cname end
+  end
+  return list
+end
+
 local function SetupChat()
-  -- close FCO-made or extra docked tabs (3 and up), keep General (1) and Combat Log (2)
+  -- close extra tabs (3 and up), keep General (1) and Combat Log (2)
   for i = NUM_CHAT_WINDOWS or 10, 3, -1 do
     local f = _G["ChatFrame" .. i]
     if f and (f.isDocked or f:IsShown()) then try(FCF_Close, f) end
   end
-  local chans = {}
-  for i = 1, 3 do local _, cname = GetChannelName(i); if cname then chans[#chans + 1] = cname end end
-
-  local f = NewTab("Channels")
-  if f then for _, c in ipairs(chans) do try(ChatFrame_AddChannel, f, c) end end
-  f = NewTab("Local");    if f then Groups(f, LOCAL) end
-  f = NewTab("Party");    if f then Groups(f, PARTY) end
-  f = NewTab("Whispers"); if f then Groups(f, WHISPER) end
-  f = NewTab("Loot");     if f then Groups(f, LOOT) end
-
-  -- General: everything except the Trade channel
   local gen = ChatFrame1
-  for _, list in ipairs({ LOCAL, PARTY, WHISPER, LOOT, { "SYSTEM", "GUILD", "OFFICER", "GUILD_ACHIEVEMENT",
-      "ACHIEVEMENT", "MONSTER_SAY", "MONSTER_YELL", "MONSTER_EMOTE", "MONSTER_WHISPER", "MONSTER_BOSS_EMOTE",
-      "MONSTER_BOSS_WHISPER", "BG_HORDE", "BG_ALLIANCE", "BG_NEUTRAL", "ERRORS", "AFK", "DND", "CHANNEL" } }) do
-    Groups(gen, list)
-  end
-  for _, c in ipairs(chans) do
-    if c:lower():find("trade") then try(ChatFrame_RemoveChannel, gen, c) else try(ChatFrame_AddChannel, gen, c) end
-  end
-  try(FCF_SelectDockFrame, gen)
-  say("chat tabs ready: General, Combat Log, Channels, Local, Party, Whispers, Loot.")
-end
-
--- Loot tab shows only YOUR loot, crafting, gathering and money: other players' lines are hidden there
--- (they still show in General). Works by the tab's name, so it survives reloads.
-local function IsLootTab(frame)
-  local id = frame and frame.GetID and frame:GetID()
-  return id and GetChatWindowInfo and (GetChatWindowInfo(id)) == "Loot"
-end
-local me = UnitName("player")
-local function OthersOnly(frame, event, msg, who, ...)
-  if not IsLootTab(frame) or type(msg) ~= "string" then return false end
-  if msg:find("^You") or msg:find("^Your ") then return false end         -- "You receive loot", "You create", "Your share"
-  local name = who and who ~= "" and (Ambiguate and Ambiguate(who, "short") or who:match("^[^-]+"))
-  if name and name == (me or UnitName("player")) then return false end
-  return true                                                              -- someone else's line: hide it in Loot
-end
-local fix = CreateFrame("Frame")                -- older Loot tabs also had Say/Party chat: take those out
-fix:RegisterEvent("PLAYER_ENTERING_WORLD")
-fix:SetScript("OnEvent", function()
-  for i = 1, NUM_CHAT_WINDOWS or 10 do
-    local f = _G["ChatFrame" .. i]
-    if IsLootTab(f) then
-      for _, list in ipairs({ LOCAL, PARTY }) do for _, gname in ipairs(list) do try(ChatFrame_RemoveMessageGroup, f, gname) end end
+  Clear(gen)
+  Groups(gen, GENERAL)
+  local f = NewTab("Whispers")
+  if f then Groups(f, WHISPER) end
+  local busy = NewTab("Trade & LFG")
+  for _, c in ipairs(Channels()) do
+    if IsBusy(c) then
+      if busy then try(ChatFrame_AddChannel, busy, c) end
+    else
+      try(ChatFrame_AddChannel, gen, c)
     end
   end
-end)
-if ChatFrame_AddMessageEventFilter then
-  for _, e in ipairs({ "CHAT_MSG_LOOT", "CHAT_MSG_TRADESKILLS", "CHAT_MSG_OPENING", "CHAT_MSG_CURRENCY", "CHAT_MSG_MONEY" }) do
-    ChatFrame_AddMessageEventFilter(e, OthersOnly)
-  end
+  FCODB.chatVer = CHAT_VERSION
+  try(FCF_SelectDockFrame, gen)
+  say("chat set up: General (everything normal), Combat Log, Whispers, Trade & LFG. Other players' crafting lines are hidden.")
 end
 
-StaticPopupDialogs["FCO_CHAT_SETUP"] = {
-  text = "FCO: organize your chat into tabs?\n\nGeneral (all but Trade), Combat Log, Channels (/1 /2 /3), Local, Party, Whispers, Loot.\n\nYour extra chat tabs (3 and up) are replaced.",
-  button1 = YES or "Yes", button2 = NO or "No",
-  OnAccept = SetupChat, timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
-}
+-- Other players' crafting, gathering and opening lines ("X creates ...") are hidden in every tab.
+local me
+local function OthersCrafting(frame, event, msg, who)
+  if type(msg) ~= "string" then return false end
+  me = me or UnitName("player")
+  if msg:find("^You") or msg:find("^Your ") then return false end
+  local name = who and who ~= "" and (Ambiguate and Ambiguate(who, "short") or who:match("^[^-]+"))
+  if name then return name ~= me end
+  return not (me and msg:sub(1, #me + 1) == me .. " ")
+end
+if ChatFrame_AddMessageEventFilter then
+  for _, e in ipairs({ "CHAT_MSG_TRADESKILLS", "CHAT_MSG_OPENING" }) do ChatFrame_AddMessageEventFilter(e, OthersCrafting) end
+end
 
 ---------------------------------------------------------------------------------------------
 -- Slash commands (errors are caught, so a problem never leaves your text stuck in the chat box)
@@ -437,11 +449,11 @@ local function Slash(msg)
   msg = strtrim(msg or "")
   local cmd = msg:lower()
   if cmd == "" or cmd == "help" then
-    say("|cffffffff/fco detect|r = send your character to Forever Claude Overlay  ·  |cffffffff/fco chat|r = organize chat tabs.  Ask Claude in the FCO window on your screen.")
+    say("|cffffffff/fco detect|r = send your character to Forever Claude Overlay  ·  |cffffffff/fco chat|r = set up chat tabs.  Ask Claude in the FCO window on your screen.")
   elseif cmd == "detect" then
     StaticPopup_Show("FCO_DETECT")
   elseif cmd == "chat" then
-    StaticPopup_Show("FCO_CHAT_SETUP")
+    SetupChat()
   else
     say("unknown command. |cffffffff/fco detect|r or |cffffffff/fco chat|r. To ask Claude, use the FCO window on your screen.")
   end

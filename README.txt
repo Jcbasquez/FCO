@@ -1,6 +1,6 @@
 ====================================================================
   FOREVER CLAUDE OVERLAY (FCO)
-  Version 1.9.5   |   Created by JB on December 8, 2026
+  Version 1.9.7   |   Created by JB on December 8, 2026
   Proprietary software. All rights reserved (see LICENSE.txt).
 ====================================================================
 
@@ -21,15 +21,14 @@ without alt-tabbing out of the game.
 
 2. START CLAUDE
    FCO is the window you type in. Claude Code is the part that
-   answers. It runs in its own window on your PC.
-   - Top right of FCO says "Start Claude"? Click it.
-   - The first time, Claude asks if you trust the FCO folder: Yes.
-   - Not signed in yet? Follow Claude's sign-in steps once.
-   - Keep the Claude window open while you play (minimized is fine).
-   When FCO shows a green "Claude listening", you are ready.
-   Easier: turn on auto-Claude (the installer asks, or Settings >
-   Claude). FCO then starts Claude by itself, hidden, every time FCO
-   starts and stops it when FCO closes. No window to keep open.
+   answers the harder questions.
+   - Settings > Claude > SET UP CLAUDE installs it and signs you in
+     (once).
+   - Tick "Keep Claude connected while FCO runs" (the installer asks
+     too). FCO then keeps a hidden Claude ready, and you see the
+     answer while Claude writes it. No window to keep open.
+   When FCO shows a green "Claude live", you are ready.
+   No Claude? FCO still answers game data questions by itself.
 
 3. LOAD THE ADDON IN WOW
    The installer put the FCO addon in your WoW AddOns folder.
@@ -49,7 +48,7 @@ without alt-tabbing out of the game.
 
 
 --------------------------------------------------------------------
-  THE BUTTONS  (hover any icon in FCO to see its name)
+  THE BUTTONS
 --------------------------------------------------------------------
 
   Paper plane ....... Send your message (or press Enter)
@@ -60,28 +59,35 @@ without alt-tabbing out of the game.
                       When Claude asks for a highlight, tap the word
                       "highlighter" in its answer: draw the box and
                       Claude answers by itself.
+  Video camera ...... (next to the highlighter, in its own color)
+                      Type your question first, click it, drag a
+                      box: FCO watches it for 8 seconds, then sends
+                      your question with the clip by itself. Claude
+                      sees what changed there: cooldowns, buffs,
+                      timers, a mob moving.
   Pin (SHOW ME) ..... Instantly marks what Claude just talked about
                       (Claude saves the spot with its answer, from a
                       quiet screen photo FCO takes as you send). Press
                       again to hide. No saved spot? It asks Claude.
   Picture ........... Photo library: see your last 5 photos
   Camera + plane .... Take a photo AND send it with your message
-  Copy sheets ....... Copy the macro from Claude's last answer,
-                      then paste it into WoW's macro window. Every
-                      macro also sits in its own "Copy window" in the
-                      chat, with a Copy button in its corner.
-  Clear chat ........ (under the chat, right side) Clears the chat
-                      at once, no Claude needed. Undo for 8 seconds.
+  Copy windows ...... Every macro Claude writes sits in its own
+                      "Copy window" in the chat, with a Copy button
+                      in its corner. (Right-click FCO > Copy Claude's
+                      last answer copies a whole answer.)
   Lightning ......... Quick actions:
                       Quick questions (edit them in Settings > Chat)
                       Quick guides (your profile's guide links,
                         one by one or all at once, in your browser)
                       Volume mixes (switch to a saved mix)
 
-  Title bar:  Discord quick join  |  ?  guide  |  person  profiles  |
-              gear  settings  |  lock  size (locked / drag the right
-              or bottom edge to resize)  |  power  |  X  hide
-  Power button: Exit FCO, Exit WoW Forever, Restart or Shut down your
+  Title bar:  person  profiles  |  gear  settings  |  ...  more  |
+              X  hide. (Plus Discord quick join once you set a
+              channel in Settings > Discord.)
+  "..." menu: guide, clear chat (with Undo), copy the last answer,
+              size (locked / drag the right or bottom edge), fold,
+              Discord, check for updates, exit or power.
+  Exit or power: Exit FCO, Exit WoW Forever, Restart or Shut down your
   PC (each asks first). Restart / Shut down need FCO to run as
   administrator: an amber warning icon means it isn't; click it to fix
   (Windows asks once). On / off: Settings > General.
@@ -151,8 +157,14 @@ without alt-tabbing out of the game.
   Text ........ "Universal Terminal Content Window Mode" (ON by
                 default): easy-to-read text whatever theme you
                 pick. Choose any font on your PC, size and colors.
-  Theme ....... CUSTOMIZE CURRENT THEME makes an editable copy of
-                your theme: change every color and the title font.
+  Theme ....... Click any color to change it (a built-in theme is
+                copied into a Custom one first). Change every color
+                and the title font.
+  Colors ...... FCO's own color picker: hue wheel + brightness bar,
+                WoW's exact colors one click away (item quality,
+                classes, chat, health/power bars, quest levels,
+                factions), your recent colors, a color code box and
+                an eyedropper that takes any color off your screen.
   Capture ..... Whole screen or WoW window only, hide FCO in photos,
                 the quiet screen photo (only when a message is about
                 the screen, so Claude reads fewer pictures)
@@ -161,8 +173,9 @@ without alt-tabbing out of the game.
                 [P3] or [V1]; a mix name works as a whole message)
   Profile ..... Links and notes of your active profile
   Volume ...... Up to 5 volume mixes (see VOLUME MIXES below)
-  Claude ...... Auto-Claude: start Claude in the background with
-                FCO. SET UP CLAUDE installs Claude Code and logs
+  Game data ... FCO's own database on/off, update now
+  Claude ...... Keep Claude connected, live answers on/off, Claude
+                model, how hard Claude thinks. SET UP CLAUDE installs Claude Code and logs
                 you in if needed. START NOW / STOP. FCO helper on/off,
                 cheaper Claude model for simple questions on/off.
   Discord ..... Your 2 quick-join channels (see GOOD TO KNOW)
@@ -199,8 +212,14 @@ without alt-tabbing out of the game.
     or  my macros  to get them back in a Copy window
   - Repeat questions: the same question within 24 hours shows Claude's
     earlier answer (never for follow-ups like "and for prot?")
-  - Lookups: where is Deadmire, what drops Ravager (Wowhead link +
-    your game notes)
+  - Game data: where is Deadmire, who drops Ravager, what does
+    Bloodthirst do, flight master in Feralas, any item, quest or NPC
+    name. Small typos are fine. FCO keeps its own WoW: Forever
+    database on your PC (Settings > Game data). It's checked once a
+    week: a download of about 24 MB from GitHub. Nothing about you
+    is sent.
+    Data: ForeverDB by foreverfraddons (GPL-3.0), downloaded from
+    its own page. Sources and licenses: data\LICENSE-DATA.txt.
   - Math: 40 ap or 15 str, 12*4+3
   Not sure? It shows what it has plus "Ask Claude anyway". Start a
   message with  !  to always ask Claude. Type  usage  to see how much
@@ -222,7 +241,7 @@ without alt-tabbing out of the game.
     for you, Claude uses nothing.
   - Privacy: everything stays on your PC. Photos and messages only
     go to Claude when you send them.
-  - Waiting too long? Click "Claude is thinking" (top right) to
+  - Waiting too long? Click "Thinking" / "Writing" (top left) to
     cancel. Auto-Claude stops right away; a Claude window can't be
     stopped from FCO, so its late answer may still show up.
   - Out of Claude usage? FCO greys out and counts down to when
