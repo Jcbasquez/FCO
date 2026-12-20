@@ -1,9 +1,9 @@
-<p align="center"><img src="logo.png" width="128" alt="FCO logo"></p>
-<h1 align="center">Forever Claude Overlay (FCO)</h1>
+<p align="center"><img src="banner.png" alt="Forever Claude Overlay (FCO): your companion for WoW: Forever, right over the game"></p>
 
 <p align="center"><b>Your WoW: Forever companion that answers most things by itself, and asks Claude only when it really needs to.</b></p>
 
-### [Download FCO](https://github.com/Jcbasquez/FCO/releases/latest/download/FCO.zip)
+<h2 align="center"><a href="https://github.com/Jcbasquez/FCO/releases/latest/download/FCO.zip">⬇ Download FCO</a></h2>
+<p align="center">Windows 10 and 11 · installs in about a minute · removes cleanly</p>
 
 ## Why FCO
 
@@ -20,6 +20,7 @@ Playing WoW: Forever with an AI next to you usually means alt-tabbing, retyping 
 - **Claude only when it's worth it.** Anything FCO can't answer goes to Claude, with the facts FCO already knows attached, so Claude doesn't have to search for them. Answers from FCO are labeled **FCO**; answers from Claude are labeled **Claude**. Start a message with `!` to always ask Claude.
 - **It sees what you see.** Point at part of your screen, or record a few seconds of gameplay, and ask about it. Claude can draw a glowing box on your screen to show you the right button, item or talent.
 - **Do more at once.** A mini browser (Wowhead, guides, YouTube) that floats over the game, music, volume mixes, timers, notes, Discord voice controls and widgets: all without leaving WoW.
+- **A game for the boring parts.** Follow Defense (`/fd`) is a tower defense inside WoW for flights and long follows: 9 towers to build, 24 to evolve into, talent trees for every class.
 - **Your PC, handled.** The `/c` window is your own Claude for Windows tasks (install, clean up, fix things), with an Allow / Deny card before anything runs.
 
 The result: you play, FCO handles the lookups, and your Claude usage goes to the questions that actually need thinking.
@@ -27,12 +28,20 @@ The result: you play, FCO handles the lookups, and your Claude usage goes to the
 ## Install
 
 1. Unzip the whole download.
-2. Double-click `Install.cmd` and follow the setup (pick what starts with Windows, and import your data if you're moving PCs).
+2. Double-click `Install.cmd`. **Quick install** uses the recommended choices and shows them before it changes anything. **Customize** lets you pick everything yourself, and import your data if you're moving PCs.
 3. In WoW, type `/fco detect` and click Yes.
+
+<p align="center"><img src="setup.png" width="720" alt="FCO setup: the welcome page with Quick install and Customize"></p>
 
 You need Windows 10 or 11. FCO's own answers work without Claude; for Claude's answers you need a Claude Pro or Max plan. Setup installs AutoHotkey v2 if it's missing, and can install Claude Code. Prefer letting Claude do it? Run `Install with Claude.cmd` instead (uses some Claude usage).
 
-FCO checks for updates when it starts and asks first. To remove it: Windows Settings > Apps > Forever Claude Overlay (FCO). It can export your data to the Desktop first.
+FCO checks for updates when it starts and asks first.
+
+## Uninstall
+
+Windows Settings > Apps > Forever Claude Overlay (FCO) > Uninstall. One question: save your data in a file, leave it for later, or delete it too.
+
+<p align="center"><img src="uninstall.png" width="480" alt="FCO uninstaller: save, leave or delete your data"></p>
 
 FCO never types or clicks into the game: everything in WoW is done by you.
 
