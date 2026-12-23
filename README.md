@@ -29,13 +29,14 @@ The result: you play, FCO handles the lookups, and your Claude usage goes to the
 
 1. Unzip the whole download.
 2. Double-click `Install.cmd`. **Quick install** uses the recommended choices and shows them before it changes anything. **Customize** lets you pick everything yourself, and import your data if you're moving PCs.
-3. In WoW, type `/fco detect` and click Yes.
+3. Get the WoW addon from **[CurseForge](https://www.curseforge.com/wow/addons/fco)**. Setup has a button for it and shows when it's in.
+4. In WoW, type `/fco detect` and click Yes.
 
 <p align="center"><img src="setup.png" width="720" alt="FCO setup: the welcome page with Quick install and Customize"></p>
 
 You need Windows 10 or 11. FCO's own answers work without Claude; for Claude's answers you need a Claude Pro or Max plan. Setup installs AutoHotkey v2 if it's missing, and can install Claude Code. Prefer letting Claude do it? Run `Install with Claude.cmd` instead (uses some Claude usage).
 
-FCO checks for updates when it starts and asks first.
+FCO checks for updates when it starts and asks first. The WoW addon isn't part of this download: it is only available on CurseForge, and its updates come from there.
 
 ## Uninstall
 
